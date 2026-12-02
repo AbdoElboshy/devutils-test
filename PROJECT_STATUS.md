@@ -1,5 +1,10 @@
 # DevUtils Project Status
 
+## Aurora visual redesign — 2026-12-02
+
+- Reworked the opt-in theme using a navy/violet/blue palette, alternate homepage, illustrated editor and shared navigation/tool surfaces. Original remains separate. Automated checks passed; browser and staging visual validation remain required.
+
+
 ## Instance-local appearance — 2026-12-02
 
 - Added Original/Aurora private preview and admin publishing, disabled until `DEVUTILS_THEME_FILE` is configured per instance. No database migration. Automated checks pass; browser, live authorization and staging isolation require verification. See `docs/SITE_THEME.md`.

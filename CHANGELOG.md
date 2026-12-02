@@ -233,3 +233,8 @@ Branch: `phase5/accounts`
 - Added an opt-in Aurora palette with light and dark modes and reduced-motion support, preserving Original as the default.
 - Added administrator-only publishing and per-tab preview, with separate instance-local storage so staging and production need not share their theme.
 - Added storage tests and CI coverage. New optional environment variable: `DEVUTILS_THEME_FILE`; see `docs/SITE_THEME.md`. No database migration or new dependency. Actual browser, authorization, Supabase and staging deployment testing remain outstanding. Theme publishes are not in the Supabase audit log.
+
+## [2026-12-02] Aurora visual redesign
+
+- Redesigned the opt-in Aurora experience around a navy, violet and blue visual system, with a new responsive home, illustrated editor, search, tool shortcuts, glass navigation and shared tool surfaces.
+- Preserved the Original theme, existing tool implementations, per-instance publishing and light/dark preference. Added reduced-motion-aware animation. Browser and staging visual validation remain required.

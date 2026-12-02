@@ -1,5 +1,10 @@
 # Update Manifest — corrected release candidate
 
+## Aurora visual redesign — 2026-12-02
+
+- Added: `src/components/aurora-home.tsx`. Modified: `src/App.tsx`, `src/components/chrome.tsx`, `src/components/ui.tsx`, `src/index.css`, `src/pages/admin.tsx`, `src/platform/site-theme.ts`, `docs/SITE_THEME.md`, `CHANGELOG.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`. Deleted: none. No database, API, environment, or dependency changes. Automated checks pass; visual and staging validation are outstanding.
+
+
 ## Appearance patch — 2026-12-02
 
 - Added: `server/site-theme.mjs`, `src/platform/site-theme.ts`, `scripts/test-site-theme.mjs`, `docs/SITE_THEME.md`.

@@ -69,7 +69,7 @@ export function Header({ route, onNav, onOpenSearch }: { route: string; onNav: (
     ...(isFeatureEnabled("workflows") ? [{ label: "Workflows", path: "/workflows" }] : []),
   ];
   return (
-    <header className="sticky top-0 z-40 border-b border-zinc-200 bg-white/85 backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-950/85">
+    <header className="du-header sticky top-0 z-40 border-b border-zinc-200 bg-white/85 backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-950/85">
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-4 sm:px-6">
         <Logo onNav={onNav} />
         <nav className="ml-5 hidden items-center gap-0.5 lg:flex" aria-label="Primary">
@@ -128,7 +128,7 @@ export function Header({ route, onNav, onOpenSearch }: { route: string; onNav: (
 
 export function Footer({ onNav }: { onNav: (p: string) => void }) {
   return (
-    <footer className="border-t border-zinc-200 dark:border-zinc-800">
+    <footer className="du-footer border-t border-zinc-200 dark:border-zinc-800">
       <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
           <div className="flex items-center gap-2">
