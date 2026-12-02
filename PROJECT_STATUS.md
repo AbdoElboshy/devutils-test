@@ -1,5 +1,10 @@
 # DevUtils Project Status
 
+## Emerald dark mode — 2026-12-02
+
+- Changed Aurora dark mode from graphite/amber to forest emerald per user preference; light Aurora remains unchanged. Automated checks passed; staging visual review remains outstanding.
+
+
 ## Graphite dark mode — 2026-12-02
 
 - Reworked Aurora dark mode with graphite and amber, additional reduced-motion-aware effects, and shortcuts to existing operations tools. Light mode is preserved. Automated checks passed; staging visual testing remains outstanding.

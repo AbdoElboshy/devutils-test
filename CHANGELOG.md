@@ -253,3 +253,8 @@ Branch: `phase5/accounts`
 
 - Replaced Aurora dark navy/cyan with graphite and amber, added motion and a dark-mode operations section linking to existing developer and DevOps tools. The light palette and Original theme are unchanged.
 - Automated checks pass; browser/staging visual testing remains outstanding. No database, API, environment, or dependency changes.
+
+## [2026-12-02] Aurora emerald dark mode
+
+- Replaced the graphite/amber dark palette with forest emerald and green accents. Light Aurora and Original remain unchanged.
+- Automated checks passed; staging browser review remains outstanding. No database, API, environment or dependency changes.
