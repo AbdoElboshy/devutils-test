@@ -1,5 +1,10 @@
 # DevUtils Project Status
 
+## Aurora dark refinement — 2026-12-02
+
+- Fixed inherited dark background variables and tuned dark surfaces, contrast and glow without changing the light theme. Automated checks passed; staging browser review remains required.
+
+
 ## Aurora Ocean refinements — 2026-12-02
 
 - Updated the opt-in theme with an ocean-blue/cyan palette, theme-specific logo, layered background and reduced-motion-aware animation. Automated checks passed; staging browser validation remains required.

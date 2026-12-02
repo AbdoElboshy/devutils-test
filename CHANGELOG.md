@@ -243,3 +243,8 @@ Branch: `phase5/accounts`
 
 - Replaced Aurora's purple accents with an ocean-blue and cyan palette, introduced a theme-specific code-mark logo, layered grid background and additional motion with reduced-motion support.
 - Original theme, tool behavior, server APIs, environment and database are unchanged. Automated checks pass; browser and staging validation remain required.
+
+## [2026-12-02] Aurora dark contrast refinement
+
+- Fixed dark-mode body variables falling back to the original near-black background and refined navy surfaces, text and accent glow. Light Aurora and Original are unchanged.
+- Automated checks passed; staging browser review remains required.

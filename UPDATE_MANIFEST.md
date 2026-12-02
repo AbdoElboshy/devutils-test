@@ -1,5 +1,10 @@
 # Update Manifest — corrected release candidate
 
+## Aurora dark refinement — 2026-12-02
+
+- Modified: `src/index.css`, `CHANGELOG.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`. No added or deleted files, database, API, environment or dependency changes. Automated checks passed; staging browser review remains required.
+
+
 ## Aurora Ocean refinements — 2026-12-02
 
 - Modified: `src/components/chrome.tsx`, `src/index.css`, `src/pages/admin.tsx`, `docs/SITE_THEME.md`, `CHANGELOG.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`. Added/deleted files: none. No database, API, environment or dependency changes. Automated checks pass; staging browser validation remains required.
