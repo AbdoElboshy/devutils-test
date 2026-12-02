@@ -1,5 +1,10 @@
 # DevUtils Project Status
 
+## Aurora Ocean refinements — 2026-12-02
+
+- Updated the opt-in theme with an ocean-blue/cyan palette, theme-specific logo, layered background and reduced-motion-aware animation. Automated checks passed; staging browser validation remains required.
+
+
 ## Aurora visual redesign — 2026-12-02
 
 - Reworked the opt-in theme using a navy/violet/blue palette, alternate homepage, illustrated editor and shared navigation/tool surfaces. Original remains separate. Automated checks passed; browser and staging visual validation remain required.

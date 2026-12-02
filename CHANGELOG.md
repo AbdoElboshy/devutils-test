@@ -238,3 +238,8 @@ Branch: `phase5/accounts`
 
 - Redesigned the opt-in Aurora experience around a navy, violet and blue visual system, with a new responsive home, illustrated editor, search, tool shortcuts, glass navigation and shared tool surfaces.
 - Preserved the Original theme, existing tool implementations, per-instance publishing and light/dark preference. Added reduced-motion-aware animation. Browser and staging visual validation remain required.
+
+## [2026-12-02] Aurora Ocean refinements
+
+- Replaced Aurora's purple accents with an ocean-blue and cyan palette, introduced a theme-specific code-mark logo, layered grid background and additional motion with reduced-motion support.
+- Original theme, tool behavior, server APIs, environment and database are unchanged. Automated checks pass; browser and staging validation remain required.

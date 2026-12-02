@@ -248,3 +248,75 @@ select option { color: #18181b; background-color: #ffffff; }
 @media (max-width: 800px) { .aurora-hero { grid-template-columns: 1fr; padding-top: 55px; }.aurora-art { min-height: 320px; max-width: 500px; width: 100%; margin: 0 auto; }.aurora-highlights, .aurora-tools { grid-template-columns: repeat(2, 1fr); }.aurora-hero h1 { font-size: clamp(42px, 9vw, 64px); } }
 @media (max-width: 520px) { :root[data-site-theme="aurora"] .du-header { padding: 8px 10px 0; }.aurora-home-inner { padding: 0 16px 60px; }.aurora-hero { padding-top: 42px; }.aurora-art { min-height: 260px; }.aurora-editor { width: 92%; }.aurora-code { font-size: 9px; }.aurora-editor-body { min-height: 180px; }.aurora-float { width: 43px; height: 43px; }.aurora-highlights, .aurora-tools { grid-template-columns: 1fr; }.aurora-section { margin-top: 55px; }.aurora-section-heading { align-items: start; flex-direction: column; }.aurora-banner { flex-direction: column; align-items: start; padding: 25px; margin-top: 55px; } }
 :root[data-site-theme="aurora"] .du-tool-card:focus-within button { opacity: 1; }
+
+/* Aurora Ocean — scoped so the Original theme retains its existing branding. */
+.du-logo-aurora { display: none; }
+:root[data-site-theme="aurora"] {
+  --color-zinc-50: #f0f7f9; --color-zinc-100: #e3f0f3; --color-zinc-200: #cce1e7;
+  --color-zinc-300: #abc9d2; --color-zinc-400: #7e9eaa; --color-zinc-500: #557884;
+  --color-zinc-600: #3e606d; --color-zinc-700: #2f4a58; --color-zinc-800: #1c3546;
+  --color-zinc-900: #10283a; --color-zinc-950: #081b2b;
+  --color-emerald-50: #eafafa; --color-emerald-100: #d0f1ef;
+  --color-emerald-300: #85e5df; --color-emerald-400: #4fd2ce;
+  --color-emerald-500: #12a8aa; --color-emerald-600: #087b87; --color-emerald-700: #08636e;
+  --color-lime-300: #9aeee8; --color-lime-400: #67dcd7;
+  --bg: #eaf3f6; --panel: #f6fbfc; --ink: #10283a; --line: #cce1e7;
+}
+:root.dark[data-site-theme="aurora"] { --bg: #071624; --panel: #0d2534; --ink: #eaf8fa; --line: #234553; }
+:root[data-site-theme="aurora"] .du-app { background: radial-gradient(ellipse at 5% 0%, #bce9ed 0, transparent 37rem), radial-gradient(ellipse at 95% 18%, #cbdff4 0, transparent 35rem), var(--bg); }
+:root.dark[data-site-theme="aurora"] .du-app { background: radial-gradient(ellipse at 3% 0%, #075061 0, transparent 37rem), radial-gradient(ellipse at 100% 15%, #12365a 0, transparent 37rem), var(--bg); }
+:root[data-site-theme="aurora"] .du-logo-original { display: none; }
+:root[data-site-theme="aurora"] .du-logo-aurora { display: block; }
+:root[data-site-theme="aurora"] .du-logo-mark { border-radius: 10px; color: #e9ffff; background: linear-gradient(145deg, #079dab, #1260b2); box-shadow: 0 6px 20px #0b8a9f55; }
+:root[data-site-theme="aurora"] .du-header > div:first-child { border-color: #70b8c666; background: #f3fbfbe5; box-shadow: 0 8px 30px #07556b17; }
+:root.dark[data-site-theme="aurora"] .du-header > div:first-child { border-color: #4ca6b53d; background: #081a2be8; }
+:root[data-site-theme="aurora"] .du-header > nav { border-color: #62b4bf59; }
+:root[data-site-theme="aurora"] .du-footer { border-color: #4f9da62e; background: #bcdfe848; }
+:root[data-site-theme="aurora"] .du-panel, :root[data-site-theme="aurora"] .du-tool-card { border-color: #76bac455; }
+:root.dark[data-site-theme="aurora"] .du-panel, :root.dark[data-site-theme="aurora"] .du-tool-card { background: linear-gradient(145deg, #102d3d, #0b2031); border-color: #4caab448; }
+:root[data-site-theme="aurora"] .du-tool-card:hover { border-color: #26b7c2; box-shadow: 0 16px 36px #087e9124; }
+:root[data-site-theme="aurora"] .du-tool-card > div:first-child > span:first-child { background: linear-gradient(145deg, #08aab0, #1766ba); box-shadow: 0 6px 20px #0b8ba550; }
+:root[data-site-theme="aurora"] .du-btn-primary { background: linear-gradient(110deg, #087c8c, #1458ae); box-shadow: 0 8px 20px #087e9b38; }
+:root[data-site-theme="aurora"] :focus-visible { outline-color: #008b9a; }
+:root[data-site-theme="aurora"] ::selection { background: #1bb6c055; }
+.aurora-home { position: relative; }
+.aurora-home::before { content: ""; position: absolute; inset: 0 0 auto; height: 780px; pointer-events: none; background-image: radial-gradient(#2b98ab 1px, transparent 1px); background-size: 26px 26px; opacity: .12; mask-image: radial-gradient(ellipse 75% 60% at 50% 10%, black, transparent); }
+.aurora-home-inner { position: relative; }
+.aurora-eyebrow, .aurora-kicker { color: #08717e; }
+.dark .aurora-eyebrow, .dark .aurora-kicker { color: #73e1dc; }
+.aurora-eyebrow { border-color: #2aa9b64d; background: #1eaab418; }
+.aurora-hero h1 span { background-image: linear-gradient(100deg, #087f8e, #1760bd); }
+.dark .aurora-hero h1 span { background-image: linear-gradient(100deg, #5ce1da, #65a9ff); }
+.aurora-primary { background: linear-gradient(110deg, #087f8d, #1257ac); box-shadow: 0 8px 30px #087c9a55; }
+.aurora-primary:hover { box-shadow: 0 12px 32px #0799b388; }
+.aurora-secondary { border-color: #62acba80; }.aurora-secondary:hover { border-color: #1ab0ba; }
+.aurora-trust svg { color: #0c9eaa; }.dark .aurora-trust svg { color: #58d4d0; }
+.aurora-orbit { border-color: #48d9dc; box-shadow: 0 0 18px #16b6d4, inset 0 0 18px #16b6d477; }
+.aurora-editor { border-color: #5bbbc477; background: linear-gradient(145deg, #19394a, #0b2032 75%); box-shadow: 0 35px 70px #04152266, 0 0 60px #099bb655; }
+.aurora-editor-bar { background: #20445799; }.aurora-editor-status { background: #153d50; color: #a6e4df; }
+.aurora-code b { color: #67dfd8; }.aurora-code strong { color: #8bc9ff; }
+.aurora-float { border-color: #7ae5df88; color: #e5ffff; background: linear-gradient(145deg, #0cb2ba, #125579); box-shadow: 0 12px 30px #021e2999, 0 0 25px #0fb5c055; }
+.aurora-highlight { border-color: #74b7c549; background: linear-gradient(140deg, #ffffffa8, #d8f0f2a8); }
+.dark .aurora-highlight { background: linear-gradient(140deg, #0c2938e8, #102d41b3); border-color: #4fa9b149; }
+.aurora-highlight-icon { color: #087f8e; background: #15a9b420; }.dark .aurora-highlight-icon { color: #74e1db; }
+.aurora-view-all { color: #08717e; }.dark .aurora-view-all { color: #83e7df; }
+.aurora-tool { border-color: #77b7c24c; background: #f5fbfcbd; }.dark .aurora-tool { background: linear-gradient(140deg, #102c3b, #0a2031); border-color: #4ba1aa45; }
+.aurora-tool:hover { border-color: #25b9c3; box-shadow: 0 12px 30px #078e9e2b; }
+.aurora-tool-icon { color: #087e8d; background: #19aab424; }.dark .aurora-tool-icon { color: #75e0da; }
+.aurora-icon-1 { color: #2675ca; }.dark .aurora-icon-1 { color: #7abfff; }
+.aurora-icon-2 { color: #087f77; }.dark .aurora-icon-2 { color: #7de3c7; }
+.aurora-saved button { border-color: #48a9b355; background: #159aa71a; }.aurora-saved svg { color: #0a96a0; }
+.aurora-banner { border-color: #5bbac366; background: radial-gradient(ellipse at 0% 100%, #4abac955, transparent 60%), linear-gradient(120deg, #d2edf0, #d8e9f6); }
+.dark .aurora-banner { background: radial-gradient(ellipse at 0% 100%, #087b8f66, transparent 60%), linear-gradient(120deg, #0b2c3b, #112c47); }
+@media (prefers-reduced-motion: no-preference) {
+  .aurora-hero-copy { animation: aurora-rise .7s ease-out both; }
+  .aurora-editor { animation: aurora-editor-in .9s cubic-bezier(.2,.7,.2,1) both; }
+  .aurora-orbit { animation: aurora-glow 5s ease-in-out infinite; }
+  .aurora-highlight, .aurora-tool, .aurora-saved button { transition: transform .24s ease, box-shadow .24s ease, border-color .24s ease; }
+  .aurora-highlight:hover, .aurora-saved button:hover { transform: translateY(-3px); box-shadow: 0 12px 30px #04818c20; }
+  :root[data-site-theme="aurora"] .du-logo-mark { transition: transform .25s ease, box-shadow .25s ease; }
+  :root[data-site-theme="aurora"] .du-header button:hover .du-logo-mark { transform: rotate(-7deg) scale(1.05); box-shadow: 0 8px 22px #0ab1bd77; }
+  @keyframes aurora-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes aurora-editor-in { from { opacity: 0; transform: rotateY(-8deg) rotateX(4deg) rotate(-2deg) translateY(20px); } to { opacity: 1; transform: rotateY(-8deg) rotateX(4deg) rotate(-2deg) translateY(0); } }
+  @keyframes aurora-glow { 50% { opacity: .4; box-shadow: 0 0 30px #16b6d4, inset 0 0 25px #16b6d477; } }
+}
