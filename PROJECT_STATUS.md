@@ -112,3 +112,8 @@ Last updated: 2026-10-22
    `npm run build`, then `systemctl restart devutils`.
 4. Stop the temporary 3100 gateway after production deployment is verified.
 5. Re-run the two-user spot-check against production.
+
+## Current dependency and deployment review — 2026-12-02
+
+- Refreshed Vite and vulnerable transitive dependencies; clean install and audit reported zero advisories at execution time, and the automated checks/build passed.
+- New dependencies must be installed and tested on staging. Actual production files, Supabase migration/RLS state, authentication parity, and end-to-end authorization remain unverified. Production deployment requires a reviewed, verified backup and isolation checks; see `DEPLOYMENT.md`.

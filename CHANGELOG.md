@@ -263,3 +263,51 @@ Branch: `phase5/accounts`
 
 - Restored Aurora's navy dark mode with more layered surfaces, restrained highlights and operations shortcuts; light Aurora and Original remain unchanged.
 - Automated checks pass; staging browser review remains outstanding. No database, API, environment, or dependency changes.
+
+## [2026-12-02] Current branch — complete manifest from 5369c4c
+
+This manifest describes the cumulative branch diff, not all historical changes.
+The production server has not been directly inspected or deployed from this workspace.
+
+### ADDED
+- `DEPLOYMENT.md` — current observed topology, production gate and recovery guidance; deployment documentation.
+- `INSTALL.md` — actual install, test, build and registry commands; developer setup.
+- `docs/SITE_THEME.md` — instance-specific theme configuration, limitations and verification; deployment/environment.
+- `scripts/test-site-theme.mjs` — local theme storage and failure regression tests; testing.
+- `server/site-theme.mjs` — validated, atomic instance-local theme persistence; server behavior.
+- `src/components/aurora-home.tsx` — optional Aurora homepage and registered-tool shortcuts; frontend.
+- `src/platform/site-theme.ts` — per-tab preview and published theme synchronization; frontend.
+
+### UPDATED
+- `.env.example` — documents optional instance-specific `DEVUTILS_THEME_FILE`; environment/deployment.
+- `.github/workflows/ci.yml` — runs existing favorites and new theme tests; CI.
+- `CHANGELOG.md` — append-only change history and this cumulative manifest; documentation.
+- `PROJECT_STATUS.md` — records theme progress and unverified deployment gates; documentation.
+- `README.md` — architecture and setup/deployment links; documentation.
+- `UPDATE_MANIFEST.md` — records this branch's changes and verification status; documentation.
+- `docs/GIT_AND_ROLLBACK.md` — warns that earlier Git/rollback commands are historical; recovery safety.
+- `docs/IMPLEMENTATION_REPORT.md` — distinguishes earlier report from current verified scope; documentation.
+- `package.json` — theme test script and Vite 7.3.8 patch upgrade; development dependencies.
+- `package-lock.json` — lockfile refresh including security advisory fixes; dependency install and deployment.
+- `scripts/verify.ts` — Markdown injection and operations shortcut regression checks; testing.
+- `server/index.mjs` — public theme read and administrator-only theme publish endpoints; server/API/environment.
+- `src/App.tsx` — switches homepage for selected theme and marks shared surfaces; frontend.
+- `src/components/chrome.tsx` — scoped theme branding and chrome styling hooks; frontend.
+- `src/components/ui.tsx` — scoped shared tool panel/button styling hooks; frontend.
+- `src/index.css` — optional responsive Aurora light/dark styles and reduced-motion support; frontend.
+- `src/lib/phase7-engine.ts` — escapes generated Markdown link attributes to prevent injection; security.
+- `src/lib/routes.ts` — recognizes admin Appearance route; frontend navigation.
+- `src/main.tsx` — initializes and refreshes published theme; frontend.
+- `src/pages/admin.tsx` — private preview and admin publish controls; frontend/admin.
+
+### DELETED / RENAMED
+- None.
+
+### DATABASE, CONFIGURATION AND VALIDATION
+- No database migrations or auth provider changes in this cumulative diff.
+- Optional `DEVUTILS_THEME_FILE` is instance-specific; publishing is disabled if unset. See `docs/SITE_THEME.md`.
+- Before production, back up and compare the actual deployed files; staging and production share Supabase according to the operator. See `DEPLOYMENT.md`.
+- `npm ci`, `npm audit` (zero known advisories at execution time), theme tests,
+  server tests (237), favorites regression, verification suite (392), TypeScript
+  and production build passed locally. Live Supabase, production parity, browser
+  accessibility and end-to-end authorization remain unverified in this workspace.

@@ -95,3 +95,9 @@ Status: awaiting dependency installation, full test/build verification, and stag
 
 ## Deployment status
 - No production files or live database were changed by this work.
+
+## Current validation and dependency update — 2026-12-02
+
+- Updated `.env.example`, `README.md`, `docs/GIT_AND_ROLLBACK.md`, `docs/IMPLEMENTATION_REPORT.md`, `package.json`, `package-lock.json`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, and `CHANGELOG.md`; added `INSTALL.md` and `DEPLOYMENT.md`.
+- Vite 7.3.8 and refreshed transitive dependencies resolve the advisories observed locally; `npm ci`, `npm audit`, theme/server/favorites/verification tests, TypeScript, and build passed. Stage the updated lockfile before production.
+- See the complete cumulative file manifest in `CHANGELOG.md`. No migrations; optional per-instance theme file remains required for publishing. No direct production comparison or deployment was performed.
