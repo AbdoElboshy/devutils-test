@@ -256,7 +256,7 @@ export function markdownToHtml(md: string): string {
     s = s.replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
     s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, t: string, url: string) =>
       /^(https?:\/\/|mailto:|\/|#)/i.test(url)
-        ? `<a href="${url}" rel="noopener noreferrer nofollow">${t}</a>`
+        ? `<a href="${url.replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}" rel="noopener noreferrer nofollow">${t}</a>`
         : t);
     return s;
   }

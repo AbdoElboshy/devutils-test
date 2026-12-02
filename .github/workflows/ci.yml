@@ -19,4 +19,6 @@ jobs:
       - run: npx tsc --noEmit
       - run: npx tsx scripts/verify.ts
       - run: npm run test:server
+      - run: npm run test:favorites
+      - run: npm run test:site-theme
       - run: npm run build

@@ -18,6 +18,8 @@ import { downloadFile } from "../lib/engine";
 import { Btn, ErrorCallout, Field, Panel, Select, Stat, TextInput, inputCls } from "../components/ui";
 import { AccountUnavailable } from "./auth";
 import { cn } from "../utils/cn";
+import { apiFetch } from "../platform/http";
+import { previewSiteTheme, setPublishedTheme, type SiteTheme } from "../platform/site-theme";
 
 /* p19 followup: Section is derived from the route classifier's whitelist (src/lib/routes.ts)
    so the nav list and the URL table can never drift apart again (PR #37's miss). */
@@ -26,6 +28,7 @@ type Section = AdminSection;
 
 const SECTIONS: { id: Section; label: string; icon: typeof Gauge; hint: string }[] = [
   { id: "overview", label: "Overview", icon: Gauge, hint: "Live counts and configuration state" },
+  { id: "appearance", label: "Appearance", icon: SlidersHorizontal, hint: "Preview and publish a site theme" },
   { id: "tools", label: "Tools", icon: Layers, hint: "Metadata, ordering, visibility" },
   { id: "categories", label: "Categories", icon: SlidersHorizontal, hint: "Grouping and display order" },
   { id: "users", label: "Users", icon: Users, hint: "Search, suspension, and roles (admin+)" },
@@ -111,6 +114,7 @@ export function AdminPage({ section, onNav }: { section: Section; onNav: (route:
         <div className="min-w-0">
           {!registry ? <Panel className="p-8 text-center text-sm text-zinc-500">Loading registry…</Panel>
             : section === "overview" ? <Overview registry={registry} onNav={onNav} />
+              : section === "appearance" ? <Appearance role={role} />
               : section === "tools" ? <ToolsManager registry={registry} onSaved={refresh} onError={setError} />
                 : section === "categories" ? <CategoryManager registry={registry} onSaved={refresh} onError={setError} />
               : section === "users" ? <UsersManager />
@@ -1114,4 +1118,35 @@ return (
       </Panel>
     </div>
   );
+}
+
+function Appearance({ role }: { role: string }) {
+  const [published, setPublished] = useState<SiteTheme>("original");
+  const [choice, setChoice] = useState<SiteTheme>("aurora");
+  const [configured, setConfigured] = useState(false);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (role === "moderator") return;
+    apiFetch<{theme: SiteTheme; configured: boolean}>("/api/admin/site-theme").then(data => { setPublished(data.theme); setConfigured(data.configured); }).catch(e => setMessage(e.message));
+  }, [role]);
+  if (role === "moderator") return <Panel className="p-5">An administrator is required to manage site appearance.</Panel>;
+  async function publish() {
+    if (!window.confirm(`Publish the ${choice} theme to all visitors of this site instance?`)) return;
+    setBusy(true); setMessage("");
+    try {
+      await apiFetch("/api/admin/site-theme", { method: "PUT", body: JSON.stringify({ theme: choice }) });
+      setPublished(choice); setPublishedTheme(choice); previewSiteTheme(null);
+      setMessage("Published. Visitors will see the change within 30 seconds or on reload.");
+    } catch (e) { setMessage(e instanceof Error ? e.message : "Could not publish."); }
+    finally { setBusy(false); }
+  }
+  return <Panel className="p-5 space-y-4">
+    <div><h2 className="text-lg font-bold">Site appearance</h2><p className="text-sm text-zinc-500">Preview privately in this browser tab. Publishing affects this server instance only; visitors retain their light or dark preference.</p></div>
+    <p className="text-sm">Published theme: <strong>{published === "aurora" ? "Aurora" : "Original"}</strong></p>
+    <Field label="Theme"><Select value={choice} onChange={e => setChoice(e.target.value as SiteTheme)}><option value="original">Original</option><option value="aurora">Aurora — indigo &amp; teal</option></Select></Field>
+    <div className="flex flex-wrap gap-2"><Btn onClick={() => { previewSiteTheme(choice); setMessage("Private preview enabled in this tab."); }}>Preview in this tab</Btn><Btn onClick={() => { previewSiteTheme(null); setMessage("Preview ended."); }}>End preview</Btn><Btn variant="primary" onClick={() => void publish()} disabled={!configured || busy}>{busy ? "Publishing…" : "Publish to this site"}</Btn></div>
+    {!configured && <p className="text-sm text-amber-700 dark:text-amber-300">Publishing is disabled until instance-local theme storage is configured on the server. Private preview still works.</p>}
+    {message && <p role="status" className="text-sm">{message}</p>}
+  </Panel>;
 }

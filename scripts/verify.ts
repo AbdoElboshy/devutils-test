@@ -1,5 +1,6 @@
 // DevUtils verification — critical functionality per spec §43 + acceptance scenarios.
 import { createHash } from "node:crypto";
+import { markdownToHtml } from "../src/lib/phase7-engine";
 import { readFileSync } from "node:fs";
 import {
   formatJson, minifyJson, sortJson, flattenJson, unflattenJson, queryJsonPath, queryJsonPointer, applyJsonPatch, applyJsonMergePatch,
@@ -50,6 +51,12 @@ function throws(name: string, fn: () => void) {
   try { fn(); fail++; console.log(`FAIL ${name} — did not throw`); }
   catch { pass++; }
 }
+
+// --- Markdown preview security ---
+eq("markdown escapes quotes in link attributes", markdownToHtml('[click](https://a"onmouseover="alert(1)'), '<p><a href="https://a&quot;onmouseover=&quot;alert(1" rel="noopener noreferrer nofollow">click</a></p>');
+eq("markdown escapes formatting markup in link attributes", markdownToHtml('[x](https://example.com/**bold**)'), '<p><a href="https://example.com/&lt;strong&gt;bold&lt;/strong&gt;" rel="noopener noreferrer nofollow">x</a></p>');
+eq("markdown keeps URL query escaping", markdownToHtml('[x](https://example.com/?a=1&b=2)'), '<p><a href="https://example.com/?a=1&amp;b=2" rel="noopener noreferrer nofollow">x</a></p>');
+eq("markdown blocks javascript links", markdownToHtml('[x](javascript:alert)'), '<p>x</p>');
 
 // --- JSON ---
 eq("json format", formatJson('{"b":2,"a":1}'), '{\n  "a": 1,\n  "b": 2\n}'.replace('"a": 1,\n  "b": 2', '"b": 2,\n  "a": 1'));
