@@ -38,6 +38,7 @@ import {
   validatePublishableSlug,
   mergeFeatureFlags,
   findBrokenTools,
+  prepareToolOverride,
 } from "./lib.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1516,25 +1517,24 @@ app.put("/api/admin/tools/:id", requireRole("admin"), async (req, res) => {
       tags: result.value.tags ?? null,
       related: result.value.related ?? null,
     }, req.devutils.user.id, new Date().toISOString());
-    const r = await service.from("tool_overrides").upsert(row, { onConflict: "id" }).select().single();
-    if (r.error) return sendError(res, r.error, "Tool update failed.");
-    invalidateRegistry();
-    /* WS C: publish-time broken-route validation. If this override would create
-       a duplicate or unresolvable public route, roll it back so the public
-       registry can never break. */
-    const merged = await registry({ includeUnpublished: true, maxAgeMs: 0 });
-    const broken = findBrokenTools(merged.allTools, baseRegistry.tools.map((tool) => tool.id));
+    if (row.category !== undefined && !baseRegistry.categories.some((category) => category.id === row.category)) {
+      return res.status(400).json({ errors: ["Category is not registered in this build."] });
+    }
+    // Validate the prospective registry before any write. Never delete a prior
+    // override when a proposed change fails validation.
+    const { candidate, broken } = prepareToolOverride(baseRegistry.tools, overrides.tools, overrides.categories, row);
     if (broken.length) {
-      await service.from("tool_overrides").delete().eq("id", id);
-      invalidateRegistry();
       return res.status(400).json({ errors: broken.map((entry) => `Tool ${entry.id}: ${entry.reason}`) });
     }
-    const changed = previous ? (previous.visibility ?? "published") !== (row.visibility ?? "published") || previous.enabled !== row.enabled : true;
+    const r = await service.from("tool_overrides").upsert(candidate, { onConflict: "id" }).select().single();
+    if (r.error) return sendError(res, r.error, "Tool update failed.");
+    invalidateRegistry();
+    const changed = previous ? (previous.visibility ?? "published") !== (candidate.visibility ?? "published") || previous.enabled !== candidate.enabled : true;
     /* WS C: version history - one row per saved change. Best-effort: the
        override is already committed; a history write failure is logged, not fatal. */
-    const history = await service.from("tool_override_versions").insert({ tool_id: id, patch: row, change_kind: changed ? "visibility" : "update", changed_by: req.devutils.user.id });
+    const history = await service.from("tool_override_versions").insert({ tool_id: id, patch: candidate, change_kind: changed ? "visibility" : "update", changed_by: req.devutils.user.id });
     if (history.error) console.error("[DevUtils] Version history write failed:", { tool_id: id, code: history.error.code ?? "unknown" });
-    if (!(await recordAdminAuditOrRespond(res, req.devutils.user.id, changed ? "tool_visibility_changed" : "tool_config_changed", { tool_id: id, visibility: row.visibility ?? "published" }))) return;
+    if (!(await recordAdminAuditOrRespond(res, req.devutils.user.id, changed ? "tool_visibility_changed" : "tool_config_changed", { tool_id: id, visibility: candidate.visibility ?? "published" }))) return;
     res.json(r.data);
   } catch (error) {
     sendError(res, error, "Tool update failed.");

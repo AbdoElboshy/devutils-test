@@ -1,5 +1,10 @@
 # Git Safety, Deployment, and Rollback
 
+> **Historical guide:** The branch, tag, archive, deployment commands, and Git
+> assumptions below describe an older implementation and have not been verified
+> for the current EC2 deployment. Do not execute them as the current runbook.
+> See [DEPLOYMENT.md](../DEPLOYMENT.md) and `docs/SITE_THEME.md` instead.
+
 Real references for this repository — not placeholders.
 
 | Item | Value |

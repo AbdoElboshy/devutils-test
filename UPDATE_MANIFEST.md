@@ -1,5 +1,40 @@
 # Update Manifest — corrected release candidate
 
+## Tool safety and accessibility — 2026-12-02
+
+- Modified: `server/lib.mjs`, `server/index.mjs`, `scripts/test-server.mjs`, `src/App.tsx`, `src/components/chrome.tsx`, `src/index.css`, `CHANGELOG.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, `docs/IMPLEMENTATION_REPORT.md`. No additions, deletions, migrations, environment or dependency changes. Server tests 241, verification 392, theme/favorites tests, TypeScript, build and npm audit passed. Concurrent updates and live Supabase/browser tests remain outstanding.
+
+
+## Aurora navy refinement — 2026-12-02
+
+- Modified: `src/index.css`, `src/pages/admin.tsx`, `docs/SITE_THEME.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, `CHANGELOG.md`. Added/deleted: none. No database, API, environment or dependency changes. Automated checks passed; staging visual review remains outstanding.
+
+
+## Emerald dark mode — 2026-12-02
+
+- Modified: `src/index.css`, `src/pages/admin.tsx`, `docs/SITE_THEME.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, `CHANGELOG.md`. Added/deleted files: none. No database, API, environment or dependency changes. Automated checks passed; staging browser review remains outstanding.
+
+
+## Graphite dark mode — 2026-12-02
+
+- Modified: `src/index.css`, `src/components/aurora-home.tsx`, `scripts/verify.ts`, `docs/SITE_THEME.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, `CHANGELOG.md`. Added/deleted files: none. No database, API, environment, or dependency changes. Automated checks passed; staging visual review is outstanding.
+
+
+## Aurora dark refinement — 2026-12-02
+
+- Modified: `src/index.css`, `CHANGELOG.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`. No added or deleted files, database, API, environment or dependency changes. Automated checks passed; staging browser review remains required.
+
+
+## Aurora Ocean refinements — 2026-12-02
+
+- Modified: `src/components/chrome.tsx`, `src/index.css`, `src/pages/admin.tsx`, `docs/SITE_THEME.md`, `CHANGELOG.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`. Added/deleted files: none. No database, API, environment or dependency changes. Automated checks pass; staging browser validation remains required.
+
+
+## Aurora visual redesign — 2026-12-02
+
+- Added: `src/components/aurora-home.tsx`. Modified: `src/App.tsx`, `src/components/chrome.tsx`, `src/components/ui.tsx`, `src/index.css`, `src/pages/admin.tsx`, `src/platform/site-theme.ts`, `docs/SITE_THEME.md`, `CHANGELOG.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`. Deleted: none. No database, API, environment, or dependency changes. Automated checks pass; visual and staging validation are outstanding.
+
+
 ## Appearance patch — 2026-12-02
 
 - Added: `server/site-theme.mjs`, `src/platform/site-theme.ts`, `scripts/test-site-theme.mjs`, `docs/SITE_THEME.md`.
@@ -65,3 +100,9 @@ Status: awaiting dependency installation, full test/build verification, and stag
 
 ## Deployment status
 - No production files or live database were changed by this work.
+
+## Current validation and dependency update — 2026-12-02
+
+- Updated `.env.example`, `README.md`, `docs/GIT_AND_ROLLBACK.md`, `docs/IMPLEMENTATION_REPORT.md`, `package.json`, `package-lock.json`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, and `CHANGELOG.md`; added `INSTALL.md` and `DEPLOYMENT.md`.
+- Vite 7.3.8 and refreshed transitive dependencies resolve the advisories observed locally; `npm ci`, `npm audit`, theme/server/favorites/verification tests, TypeScript, and build passed. Stage the updated lockfile before production.
+- See the complete cumulative file manifest in `CHANGELOG.md`. No migrations; optional per-instance theme file remains required for publishing. No direct production comparison or deployment was performed.

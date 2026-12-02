@@ -1144,7 +1144,7 @@ function Appearance({ role }: { role: string }) {
   return <Panel className="p-5 space-y-4">
     <div><h2 className="text-lg font-bold">Site appearance</h2><p className="text-sm text-zinc-500">Preview privately in this browser tab. Publishing affects this server instance only; visitors retain their light or dark preference.</p></div>
     <p className="text-sm">Published theme: <strong>{published === "aurora" ? "Aurora" : "Original"}</strong></p>
-    <Field label="Theme"><Select value={choice} onChange={e => setChoice(e.target.value as SiteTheme)}><option value="original">Original</option><option value="aurora">Aurora — indigo &amp; teal</option></Select></Field>
+    <Field label="Theme"><Select value={choice} onChange={e => setChoice(e.target.value as SiteTheme)}><option value="original">Original</option><option value="aurora">Aurora — ocean light / navy dark</option></Select></Field>
     <div className="flex flex-wrap gap-2"><Btn onClick={() => { previewSiteTheme(choice); setMessage("Private preview enabled in this tab."); }}>Preview in this tab</Btn><Btn onClick={() => { previewSiteTheme(null); setMessage("Preview ended."); }}>End preview</Btn><Btn variant="primary" onClick={() => void publish()} disabled={!configured || busy}>{busy ? "Publishing…" : "Publish to this site"}</Btn></div>
     {!configured && <p className="text-sm text-amber-700 dark:text-amber-300">Publishing is disabled until instance-local theme storage is configured on the server. Private preview still works.</p>}
     {message && <p role="status" className="text-sm">{message}</p>}

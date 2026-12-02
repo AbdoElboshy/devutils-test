@@ -233,3 +233,99 @@ Branch: `phase5/accounts`
 - Added an opt-in Aurora palette with light and dark modes and reduced-motion support, preserving Original as the default.
 - Added administrator-only publishing and per-tab preview, with separate instance-local storage so staging and production need not share their theme.
 - Added storage tests and CI coverage. New optional environment variable: `DEVUTILS_THEME_FILE`; see `docs/SITE_THEME.md`. No database migration or new dependency. Actual browser, authorization, Supabase and staging deployment testing remain outstanding. Theme publishes are not in the Supabase audit log.
+
+## [2026-12-02] Aurora visual redesign
+
+- Redesigned the opt-in Aurora experience around a navy, violet and blue visual system, with a new responsive home, illustrated editor, search, tool shortcuts, glass navigation and shared tool surfaces.
+- Preserved the Original theme, existing tool implementations, per-instance publishing and light/dark preference. Added reduced-motion-aware animation. Browser and staging visual validation remain required.
+
+## [2026-12-02] Aurora Ocean refinements
+
+- Replaced Aurora's purple accents with an ocean-blue and cyan palette, introduced a theme-specific code-mark logo, layered grid background and additional motion with reduced-motion support.
+- Original theme, tool behavior, server APIs, environment and database are unchanged. Automated checks pass; browser and staging validation remain required.
+
+## [2026-12-02] Aurora dark contrast refinement
+
+- Fixed dark-mode body variables falling back to the original near-black background and refined navy surfaces, text and accent glow. Light Aurora and Original are unchanged.
+- Automated checks passed; staging browser review remains required.
+
+## [2026-12-02] Aurora graphite dark mode
+
+- Replaced Aurora dark navy/cyan with graphite and amber, added motion and a dark-mode operations section linking to existing developer and DevOps tools. The light palette and Original theme are unchanged.
+- Automated checks pass; browser/staging visual testing remains outstanding. No database, API, environment, or dependency changes.
+
+## [2026-12-02] Aurora emerald dark mode
+
+- Replaced the graphite/amber dark palette with forest emerald and green accents. Light Aurora and Original remain unchanged.
+- Automated checks passed; staging browser review remains outstanding. No database, API, environment or dependency changes.
+
+## [2026-12-02] Aurora navy refinement
+
+- Restored Aurora's navy dark mode with more layered surfaces, restrained highlights and operations shortcuts; light Aurora and Original remain unchanged.
+- Automated checks pass; staging browser review remains outstanding. No database, API, environment, or dependency changes.
+
+## [2026-12-02] Current branch — complete manifest from 5369c4c
+
+This manifest describes the cumulative branch diff, not all historical changes.
+The production server has not been directly inspected or deployed from this workspace.
+
+### ADDED
+- `DEPLOYMENT.md` — current observed topology, production gate and recovery guidance; deployment documentation.
+- `INSTALL.md` — actual install, test, build and registry commands; developer setup.
+- `docs/SITE_THEME.md` — instance-specific theme configuration, limitations and verification; deployment/environment.
+- `scripts/test-site-theme.mjs` — local theme storage and failure regression tests; testing.
+- `server/site-theme.mjs` — validated, atomic instance-local theme persistence; server behavior.
+- `src/components/aurora-home.tsx` — optional Aurora homepage and registered-tool shortcuts; frontend.
+- `src/platform/site-theme.ts` — per-tab preview and published theme synchronization; frontend.
+
+### UPDATED
+- `.env.example` — documents optional instance-specific `DEVUTILS_THEME_FILE`; environment/deployment.
+- `.github/workflows/ci.yml` — runs existing favorites and new theme tests; CI.
+- `CHANGELOG.md` — append-only change history and this cumulative manifest; documentation.
+- `PROJECT_STATUS.md` — records theme progress and unverified deployment gates; documentation.
+- `README.md` — architecture and setup/deployment links; documentation.
+- `UPDATE_MANIFEST.md` — records this branch's changes and verification status; documentation.
+- `docs/GIT_AND_ROLLBACK.md` — warns that earlier Git/rollback commands are historical; recovery safety.
+- `docs/IMPLEMENTATION_REPORT.md` — distinguishes earlier report from current verified scope; documentation.
+- `package.json` — theme test script and Vite 7.3.8 patch upgrade; development dependencies.
+- `package-lock.json` — lockfile refresh including security advisory fixes; dependency install and deployment.
+- `scripts/verify.ts` — Markdown injection and operations shortcut regression checks; testing.
+- `server/index.mjs` — public theme read and administrator-only theme publish endpoints; server/API/environment.
+- `src/App.tsx` — switches homepage for selected theme and marks shared surfaces; frontend.
+- `src/components/chrome.tsx` — scoped theme branding and chrome styling hooks; frontend.
+- `src/components/ui.tsx` — scoped shared tool panel/button styling hooks; frontend.
+- `src/index.css` — optional responsive Aurora light/dark styles and reduced-motion support; frontend.
+- `src/lib/phase7-engine.ts` — escapes generated Markdown link attributes to prevent injection; security.
+- `src/lib/routes.ts` — recognizes admin Appearance route; frontend navigation.
+- `src/main.tsx` — initializes and refreshes published theme; frontend.
+- `src/pages/admin.tsx` — private preview and admin publish controls; frontend/admin.
+
+### DELETED / RENAMED
+- None.
+
+### DATABASE, CONFIGURATION AND VALIDATION
+- No database migrations or auth provider changes in this cumulative diff.
+- Optional `DEVUTILS_THEME_FILE` is instance-specific; publishing is disabled if unset. See `docs/SITE_THEME.md`.
+- Before production, back up and compare the actual deployed files; staging and production share Supabase according to the operator. See `DEPLOYMENT.md`.
+- `npm ci`, `npm audit` (zero known advisories at execution time), theme tests,
+  server tests (237), favorites regression, verification suite (392), TypeScript
+  and production build passed locally. Live Supabase, production parity, browser
+  accessibility and end-to-end authorization remain unverified in this workspace.
+
+## [2026-12-02] Tool management safety and accessibility
+
+### UPDATED
+- `server/lib.mjs` — prepares a complete prospective tool override and validates its routes without mutating persisted data; administration reliability.
+- `server/index.mjs` — validates registered categories and prospective routes before writing, rather than deleting an existing override on validation failure; server/API behavior.
+- `scripts/test-server.mjs` — adds regression checks for prospective invalid routes, preserved metadata and draft visibility; testing.
+- `src/App.tsx` — adds tool-specific accessible favorite/pin names and shows controls on keyboard focus and small screens; accessibility.
+- `src/components/chrome.tsx` — gives the appearance toggle an explicit accessible name; accessibility.
+- `src/index.css` — respects reduced motion in both themes and shows favorite/pin controls on touch devices; accessibility.
+- `CHANGELOG.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, `docs/IMPLEMENTATION_REPORT.md` — record scope, limitations and verification; documentation.
+
+### ADDED / DELETED / RENAMED
+- None. No database migrations, environment variables or dependencies changed.
+
+### TESTS AND LIMITATIONS
+- Server helper tests: 241 passed; theme storage, favorites regression, 392 verification checks, TypeScript, build and npm audit passed locally.
+- Route prevalidation is not transactional across concurrent admin requests; the existing database slug constraint remains important. The server route and provider behavior still require isolated Supabase integration testing. No production deployment was performed.

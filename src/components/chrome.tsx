@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Search, Moon, Sun, Monitor, Menu, X, CornerDownLeft, Star, Clock, ChevronRight, Terminal, UserRound, LogOut, ShieldCheck } from "lucide-react";
+import { Search, Moon, Sun, Monitor, Menu, X, CornerDownLeft, Star, Clock, ChevronRight, Terminal, UserRound, LogOut, ShieldCheck, Code2 } from "lucide-react";
 import { CATEGORIES, TOOLS } from "../lib/registry";
 import { searchDiscovery, suggestFallback, toolDiscoveryHit, type DiscoveryHit } from "../lib/search";
 import { useFavorites, usePreferenceStorage, useRecents } from "./ui";
@@ -11,8 +11,8 @@ import { useAuth } from "../platform/auth-context";
 export function Logo({ onNav }: { onNav: (p: string) => void }) {
   return (
     <button type="button" onClick={() => onNav("/")} className="flex items-center gap-2.5" aria-label="DevUtils home">
-      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 font-mono text-[13px] font-bold text-lime-400 dark:bg-lime-400 dark:text-zinc-950">
-        &gt;_
+      <span className="du-logo-mark flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 font-mono text-[13px] font-bold text-lime-400 dark:bg-lime-400 dark:text-zinc-950">
+        <span className="du-logo-original">&gt;_</span><Code2 className="du-logo-aurora" size={19} aria-hidden="true" />
       </span>
       <span className="text-[15px] font-extrabold tracking-tight text-zinc-900 dark:text-white">
         DEV<span className="text-emerald-600 dark:text-lime-400">UTILS</span>
@@ -36,7 +36,7 @@ export function ThemeToggle() {
   }, [theme]);
   const next = theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
   return (
-    <button type="button" onClick={() => setTheme(next)} title={`Theme: ${theme} (click for ${next})`}
+    <button type="button" onClick={() => setTheme(next)} title={`Theme: ${theme} (click for ${next})`} aria-label={`Theme: ${theme}. Switch to ${next}`}
       className="rounded-lg p-2 text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100">
       {theme === "light" ? <Sun size={17} /> : theme === "dark" ? <Moon size={17} /> : <Monitor size={17} />}
     </button>
@@ -69,7 +69,7 @@ export function Header({ route, onNav, onOpenSearch }: { route: string; onNav: (
     ...(isFeatureEnabled("workflows") ? [{ label: "Workflows", path: "/workflows" }] : []),
   ];
   return (
-    <header className="sticky top-0 z-40 border-b border-zinc-200 bg-white/85 backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-950/85">
+    <header className="du-header sticky top-0 z-40 border-b border-zinc-200 bg-white/85 backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-950/85">
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-4 sm:px-6">
         <Logo onNav={onNav} />
         <nav className="ml-5 hidden items-center gap-0.5 lg:flex" aria-label="Primary">
@@ -128,11 +128,11 @@ export function Header({ route, onNav, onOpenSearch }: { route: string; onNav: (
 
 export function Footer({ onNav }: { onNav: (p: string) => void }) {
   return (
-    <footer className="border-t border-zinc-200 dark:border-zinc-800">
+    <footer className="du-footer border-t border-zinc-200 dark:border-zinc-800">
       <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
           <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-zinc-900 font-mono text-[11px] font-bold text-lime-400 dark:bg-lime-400 dark:text-zinc-950">&gt;_</span>
+            <span className="du-logo-mark flex h-7 w-7 items-center justify-center rounded-md bg-zinc-900 font-mono text-[11px] font-bold text-lime-400 dark:bg-lime-400 dark:text-zinc-950"><span className="du-logo-original">&gt;_</span><Code2 className="du-logo-aurora" size={17} aria-hidden="true" /></span>
             <span className="text-sm font-extrabold tracking-tight">DEVUTILS</span>
           </div>
           <p className="mt-3 max-w-xs text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">

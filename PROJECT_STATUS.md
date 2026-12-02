@@ -1,5 +1,40 @@
 # DevUtils Project Status
 
+## Tool safety and accessibility — 2026-12-02
+
+- Prospective registry validation now happens before an admin tool write; invalid routes no longer trigger deletion of previous metadata. Category edits require registered IDs. Keyboard/touch controls and reduced-motion handling improved. Local server tests: 241 passed. Concurrent-admin transactions and live Supabase/browser integration remain unverified.
+
+
+## Aurora navy refinement — 2026-12-02
+
+- Restored and refined navy dark mode after user feedback. Light Aurora remains unchanged. Automated checks passed; staging visual review remains outstanding.
+
+
+## Emerald dark mode — 2026-12-02
+
+- Changed Aurora dark mode from graphite/amber to forest emerald per user preference; light Aurora remains unchanged. Automated checks passed; staging visual review remains outstanding.
+
+
+## Graphite dark mode — 2026-12-02
+
+- Reworked Aurora dark mode with graphite and amber, additional reduced-motion-aware effects, and shortcuts to existing operations tools. Light mode is preserved. Automated checks passed; staging visual testing remains outstanding.
+
+
+## Aurora dark refinement — 2026-12-02
+
+- Fixed inherited dark background variables and tuned dark surfaces, contrast and glow without changing the light theme. Automated checks passed; staging browser review remains required.
+
+
+## Aurora Ocean refinements — 2026-12-02
+
+- Updated the opt-in theme with an ocean-blue/cyan palette, theme-specific logo, layered background and reduced-motion-aware animation. Automated checks passed; staging browser validation remains required.
+
+
+## Aurora visual redesign — 2026-12-02
+
+- Reworked the opt-in theme using a navy/violet/blue palette, alternate homepage, illustrated editor and shared navigation/tool surfaces. Original remains separate. Automated checks passed; browser and staging visual validation remain required.
+
+
 ## Instance-local appearance — 2026-12-02
 
 - Added Original/Aurora private preview and admin publishing, disabled until `DEVUTILS_THEME_FILE` is configured per instance. No database migration. Automated checks pass; browser, live authorization and staging isolation require verification. See `docs/SITE_THEME.md`.
@@ -82,3 +117,8 @@ Last updated: 2026-10-22
    `npm run build`, then `systemctl restart devutils`.
 4. Stop the temporary 3100 gateway after production deployment is verified.
 5. Re-run the two-user spot-check against production.
+
+## Current dependency and deployment review — 2026-12-02
+
+- Refreshed Vite and vulnerable transitive dependencies; clean install and audit reported zero advisories at execution time, and the automated checks/build passed.
+- New dependencies must be installed and tested on staging. Actual production files, Supabase migration/RLS state, authentication parity, and end-to-end authorization remain unverified. Production deployment requires a reviewed, verified backup and isolation checks; see `DEPLOYMENT.md`.

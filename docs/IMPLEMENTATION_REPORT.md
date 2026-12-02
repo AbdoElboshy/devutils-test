@@ -1,5 +1,9 @@
 # Implementation Report — Arena repair, authentication parity, Tools Management, Admin platform
 
+> **Historical report:** The following describes an earlier implementation, not
+> a fresh comparison with the current working production server. See the
+> 2026-12-02 addendum at the end for the current branch and verified scope.
+
 Date: 2026-10-19
 Branch: `feature/repair-tools-admin`
 Base commit: `4233b469dad3de746fb0b53a71a0630ec8ba8c7d`
@@ -320,3 +324,62 @@ must call this gateway.
 
 Full procedure, verification checklist, and rollback: `INSTALL.md`,
 `DEPLOYMENT.md`, and `docs/GIT_AND_ROLLBACK.md`.
+
+## 2026-12-02 — current branch review and production gate
+
+- Current branch: `arena/abe03837-devutils-test`; starting commit:
+  `5369c4cd16fc25fcec43dda4bba32634388ed33d` on `master`. The original master
+  commit remains a Git recovery reference; this session did not create a new
+  backup branch or tag. Production's actual deployed code has not been compared
+  with that commit, so the Git reference is not a substitute for an actual server
+  backup. Changes through the theme work have been committed and pushed.
+- Architecture: React/Vite/TypeScript frontend, Express gateway, server-managed
+  HttpOnly cookie sessions and Supabase Auth/PostgreSQL. Staging/production share
+  Supabase according to the operator. Authentication parity with the running
+  production files has **not** been directly compared or comprehensively tested.
+  The user reported login/admin access on staging after deployment, but a full
+  auth, email, expiry, refresh and cross-user/RLS audit is still required.
+- Existing Tools Management uses code-registered implementations and database
+  metadata overlays with server-side role checks; it is not arbitrary code
+  execution. New executable implementations still require code. Independent
+  category creation, duplication and URL redirects are not established here;
+  changing published slugs may break previous URLs. Analytics and audit features
+  already existed; their completeness and live migration state were not verified.
+- This branch added a reversible Original/Aurora site theme, scoped light/dark
+  visual changes, per-tab preview, admin-only instance-local publishing, and
+  storage tests. Theme changes are not yet recorded in Supabase audit logs.
+  Multiple app instances need coordinated persistent storage. Live auth and
+  non-admin authorization for publishing were not end-to-end tested here.
+- Fixed a verified Markdown link attribute injection in the preview and added
+  regression tests. The security fix does not constitute a comprehensive XSS or
+  application security audit.
+- Updated Vite from 7.3.2 to 7.3.8 and refreshed vulnerable transitive packages
+  (`body-parser`, `ws` and related dependencies) without force. On Node 22.22.3,
+  `npm ci` and `npm audit` reported zero known advisories at the time of testing.
+  This is a point-in-time dependency result, not a guarantee of security.
+- Verification on the current workspace: `npm ci`; `npm audit`; `npm run
+  test:site-theme`; `npm run test:server` (237 passed); `npm run test:favorites`;
+  `npx tsx scripts/verify.ts` (392 passed); `npx tsc --noEmit`; `npm run build`
+  all passed. No lint script is configured. No live Supabase migration/RLS,
+  browser accessibility, production smoke, or working-server parity tests were
+  run here. The changed lockfile must be installed and retested on staging before
+  production. Actual production deployment, backups and rollback have not been
+  executed or verified from this environment.
+- Current rollout guidance: `DEPLOYMENT.md`, `INSTALL.md`, `docs/SITE_THEME.md`.
+  See the dated manifest in `CHANGELOG.md` for every file changed from the base.
+  Remaining work includes validating the current live schema/migration history,
+  role and session flows, admin operations, accessibility, theme audit logging,
+  URL compatibility, backup/restore, and production-only configuration.
+
+### Tool management safety follow-up — 2026-12-02
+
+Previously a failing post-write route check deleted the edited tool's override,
+including any earlier administrator metadata. Tool edits now prepare and validate
+prospective registry state before writing; partial metadata is retained and
+unregistered category IDs are rejected. Four pure regression cases cover route
+collisions, preserved metadata and draft visibility. This removes that destructive
+failure path, but does not serialize concurrent administrator updates or test the
+real Supabase route end to end. Those require an isolated provider and potentially
+a transactional database-side operation. Keyboard/touch visibility of card
+controls, accessible names and reduced-motion handling were improved; a full
+accessibility audit remains outstanding. Server tests now report 241 passed.
