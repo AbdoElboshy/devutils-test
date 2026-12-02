@@ -52,6 +52,9 @@ function throws(name: string, fn: () => void) {
   catch { pass++; }
 }
 
+// Aurora operations shortcuts must point to registered, functional tools.
+eq("aurora operations shortcuts registered", ["docker", "kubernetes", "terraform", "prometheus", "logs", "subnet"].every(id => TOOLS.some(tool => tool.id === id && Boolean(tool.route))), true);
+
 // --- Markdown preview security ---
 eq("markdown escapes quotes in link attributes", markdownToHtml('[click](https://a"onmouseover="alert(1)'), '<p><a href="https://a&quot;onmouseover=&quot;alert(1" rel="noopener noreferrer nofollow">click</a></p>');
 eq("markdown escapes formatting markup in link attributes", markdownToHtml('[x](https://example.com/**bold**)'), '<p><a href="https://example.com/&lt;strong&gt;bold&lt;/strong&gt;" rel="noopener noreferrer nofollow">x</a></p>');

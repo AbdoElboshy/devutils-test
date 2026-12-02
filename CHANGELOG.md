@@ -248,3 +248,8 @@ Branch: `phase5/accounts`
 
 - Fixed dark-mode body variables falling back to the original near-black background and refined navy surfaces, text and accent glow. Light Aurora and Original are unchanged.
 - Automated checks passed; staging browser review remains required.
+
+## [2026-12-02] Aurora graphite dark mode
+
+- Replaced Aurora dark navy/cyan with graphite and amber, added motion and a dark-mode operations section linking to existing developer and DevOps tools. The light palette and Original theme are unchanged.
+- Automated checks pass; browser/staging visual testing remains outstanding. No database, API, environment, or dependency changes.

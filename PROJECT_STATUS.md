@@ -1,5 +1,10 @@
 # DevUtils Project Status
 
+## Graphite dark mode — 2026-12-02
+
+- Reworked Aurora dark mode with graphite and amber, additional reduced-motion-aware effects, and shortcuts to existing operations tools. Light mode is preserved. Automated checks passed; staging visual testing remains outstanding.
+
+
 ## Aurora dark refinement — 2026-12-02
 
 - Fixed inherited dark background variables and tuned dark surfaces, contrast and glow without changing the light theme. Automated checks passed; staging browser review remains required.

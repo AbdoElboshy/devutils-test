@@ -1,4 +1,4 @@
-import { ArrowRight, Binary, Braces, Code2, Database, FileJson, Globe2, LockKeyhole, Search, ShieldCheck, Sparkles, Terminal, Workflow, Zap } from "lucide-react";
+import { Activity, ArrowRight, Binary, Boxes, Braces, Code2, Container, Database, FileJson, Globe2, LockKeyhole, Search, ShieldCheck, Sparkles, Terminal, Workflow, Zap } from "lucide-react";
 import { TOOLS, TOOL_MAP } from "../lib/registry";
 import { useFavorites, usePinned, useRecents } from "./ui";
 
@@ -45,6 +45,10 @@ export function AuroraHome({ onNav, onSearch }: { onNav: (path: string) => void;
       {saved.length > 0 && <section className="aurora-section"><div className="aurora-section-heading"><div><span className="aurora-kicker">PICK UP WHERE YOU LEFT OFF</span><h2>Your workspace</h2></div></div><div className="aurora-saved">{saved.map(tool => <button key={tool.id} onClick={() => onNav(tool.route)}><Code2 size={16} /> {tool.name} <ArrowRight size={14} /></button>)}</div></section>}
       <section className="aurora-section"><div className="aurora-section-heading"><div><span className="aurora-kicker">A TOOL FOR EVERY TASK</span><h2>Find your next shortcut.</h2><p>Practical tools, made easy to find and even easier to use.</p></div><button className="aurora-view-all" onClick={() => onNav("/tools")}>View all tools <ArrowRight size={16} /></button></div>
         <div className="aurora-tools">{picks.map(({ id, icon: Icon }, index) => { const tool = TOOL_MAP[id]; return tool ? <button className="aurora-tool" key={id} onClick={() => onNav(tool.route)}><span className={`aurora-tool-icon aurora-icon-${index % 3}`}><Icon size={22} /></span><span><strong>{tool.name}</strong><small>{tool.description}</small></span><ArrowRight className="aurora-tool-arrow" size={17} /></button> : null; })}</div>
+      </section>
+      <section className="aurora-ops" aria-labelledby="aurora-ops-heading">
+        <div className="aurora-ops-heading"><div><span className="aurora-kicker">BUILT FOR REAL-WORLD OPERATIONS</span><h2 id="aurora-ops-heading">From code to production.</h2><p>Practical shortcuts for the infrastructure and systems you manage every day.</p></div><button className="aurora-view-all" onClick={() => onNav("/categories/devops")}>Explore DevOps <ArrowRight size={16} /></button></div>
+        <div className="aurora-ops-grid">{[{ id: "docker", icon: Container }, { id: "kubernetes", icon: Boxes }, { id: "terraform", icon: Workflow }, { id: "prometheus", icon: Activity }, { id: "logs", icon: Terminal }, { id: "subnet", icon: Globe2 }].map(({ id, icon: Icon }) => { const tool = TOOL_MAP[id]; return tool ? <button key={id} className="aurora-ops-card" onClick={() => onNav(tool.route)}><span className="aurora-ops-icon"><Icon size={19} /></span><span><strong>{tool.name}</strong><small>{tool.description}</small></span><ArrowRight size={16} className="aurora-ops-arrow" /></button> : null; })}</div>
       </section>
       <section className="aurora-banner"><div><span className="aurora-kicker">READY WHEN YOU ARE</span><h2>Less friction. More creating.</h2><p>Your next solution is only a few keystrokes away.</p></div><button className="aurora-primary" onClick={onSearch}>Find a tool <Search size={16} /></button></section>
     </div>

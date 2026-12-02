@@ -1,5 +1,10 @@
 # Update Manifest — corrected release candidate
 
+## Graphite dark mode — 2026-12-02
+
+- Modified: `src/index.css`, `src/components/aurora-home.tsx`, `scripts/verify.ts`, `docs/SITE_THEME.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, `CHANGELOG.md`. Added/deleted files: none. No database, API, environment, or dependency changes. Automated checks passed; staging visual review is outstanding.
+
+
 ## Aurora dark refinement — 2026-12-02
 
 - Modified: `src/index.css`, `CHANGELOG.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`. No added or deleted files, database, API, environment or dependency changes. Automated checks passed; staging browser review remains required.
