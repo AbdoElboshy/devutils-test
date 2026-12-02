@@ -221,3 +221,15 @@ Branch: `phase5/accounts`
 - Known failures: none. The live two-user browser spot-check (pin/reorder,
   collection CRUD, export/import round-trip, cross-user isolation) is the
   remaining acceptance step before merge.
+
+## [2026-12-02] Markdown preview security
+
+- Escaped link attribute delimiters and generated markup in the Markdown preview to prevent event-handler injection from crafted link URLs.
+- Added Markdown security regression checks and included the existing favorites regression suite in CI.
+- No database, API contract, environment, or dependency changes. Live deployment and Supabase integration were not tested.
+
+## [2026-12-02] Instance-local appearance themes
+
+- Added an opt-in Aurora palette with light and dark modes and reduced-motion support, preserving Original as the default.
+- Added administrator-only publishing and per-tab preview, with separate instance-local storage so staging and production need not share their theme.
+- Added storage tests and CI coverage. New optional environment variable: `DEVUTILS_THEME_FILE`; see `docs/SITE_THEME.md`. No database migration or new dependency. Actual browser, authorization, Supabase and staging deployment testing remain outstanding. Theme publishes are not in the Supabase audit log.

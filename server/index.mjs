@@ -1,3 +1,4 @@
+import { readSiteTheme, writeSiteTheme, isSiteTheme } from "./site-theme.mjs";
 import { mountApiV1, createGatewayStats, normalizePlanId, normalizeWorkflowSteps, planAllowsTeams, withinMemberLimit, canRemoveMember, canManageTeamWorkflows, checkMonthlyQuota, apiV1ErrorStatus, API_V1_PLAN_LIMITS, getExecuteOperation } from "./api-v1.mjs";
 import compression from "compression";
 import cookieParser from "cookie-parser";
@@ -321,6 +322,13 @@ app.get("/api/health", async (_req, res) => {
   } catch {
     res.status(503).json({ status: "degraded" });
   }
+});
+// Instance-local storage keeps staging and production independent even with shared Supabase.
+const siteThemeFile = process.env.DEVUTILS_THEME_FILE || "";
+app.get("/api/site-theme", async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  try { res.json({ theme: await readSiteTheme(siteThemeFile) }); }
+  catch { res.status(503).json({ error: "Theme setting unavailable." }); }
 });
 app.get("/runtime-config.js", async (_req, res) => {
   let flags = {};
@@ -1430,6 +1438,20 @@ app.post("/api/analytics/events", analyticsLimit, requireOrigin, requireCsrf, as
 app.use("/api/admin", adminLimit, requireOrigin, requireCsrf, requireSession, requireRole("moderator"));
 
 app.get("/api/admin/me", (req, res) => res.json({ role: req.devutils.adminRole, userId: req.devutils.user.id, email: req.devutils.user.email }));
+app.get("/api/admin/site-theme", requireRole("admin"), async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  try { res.json({ theme: await readSiteTheme(siteThemeFile), configured: Boolean(siteThemeFile) }); }
+  catch { res.status(503).json({ error: "Theme setting unavailable. Check server storage." }); }
+});
+app.put("/api/admin/site-theme", requireRole("admin"), async (req, res) => {
+  if (!isSiteTheme(req.body?.theme)) return res.status(400).json({ error: "Invalid theme." });
+  if (!siteThemeFile) return res.status(503).json({ error: "Theme storage is not configured on this instance." });
+  try {
+    await writeSiteTheme(siteThemeFile, req.body.theme);
+    res.set("Cache-Control", "no-store").json({ theme: req.body.theme });
+  } catch { res.status(503).json({ error: "Could not save theme. Check server storage permissions." }); }
+});
+
 
 /* p12: gateway observability for admins/moderators. Per-process (advisory,
      resets on restart); shape pinned by unit tests in scripts/test-server.mjs. */

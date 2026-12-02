@@ -106,3 +106,63 @@ body {
 ::selection { background: #16a34a33; }
 
 select option { color: #18181b; background-color: #ffffff; }
+
+/* Aurora is opt-in and scoped: the original palette remains untouched. */
+:root[data-site-theme="aurora"] {
+  --color-white: #f8fbff;
+  --color-zinc-50: #f1f5fa;
+  --color-zinc-100: #e6edf5;
+  --color-zinc-200: #d2ddeb;
+  --color-zinc-300: #b5c6d9;
+  --color-zinc-400: #8196b0;
+  --color-zinc-500: #5d728e;
+  --color-zinc-600: #465d7a;
+  --color-zinc-700: #344b68;
+  --color-zinc-800: #233650;
+  --color-zinc-900: #172a43;
+  --color-zinc-950: #0d1a2e;
+  --color-emerald-50: #edfafa;
+  --color-emerald-100: #d7f5f2;
+  --color-emerald-400: #41d1c2;
+  --color-emerald-500: #12a99c;
+  --color-emerald-600: #087e79;
+  --color-emerald-700: #086763;
+  --color-lime-300: #a5f3e3;
+  --color-lime-400: #65e5d4;
+  --bg: #edf3fa;
+  --panel: #f8fbff;
+  --ink: #172a43;
+  --muted: #465d7a;
+  --line: #d2ddeb;
+  --accent: #087e79;
+}
+:root.dark[data-site-theme="aurora"] {
+  --bg: #0b1729;
+  --panel: #12243a;
+  --ink: #edf4fc;
+  --muted: #b5c6d9;
+  --line: #344b68;
+}
+:root[data-site-theme="aurora"] body {
+  background: radial-gradient(ellipse at 85% 0%, #c7e8ec 0%, transparent 40%), var(--bg);
+  background-attachment: fixed;
+}
+:root.dark[data-site-theme="aurora"] body {
+  background: radial-gradient(ellipse at 85% 0%, #173e50 0%, transparent 40%), var(--bg);
+  background-attachment: fixed;
+}
+:root[data-site-theme="aurora"] :focus-visible { outline-color: #0d9488; }
+:root[data-site-theme="aurora"] ::selection { background: #42c7ba55; }
+:root[data-site-theme="aurora"] .hero-grid { opacity: .6; }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-site-theme="aurora"] .fade-up { animation-duration: .55s; }
+  :root[data-site-theme="aurora"] button { transition: background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-site-theme="aurora"] *, :root[data-site-theme="aurora"] *::before, :root[data-site-theme="aurora"] *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}

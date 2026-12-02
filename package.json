@@ -8,6 +8,7 @@
     "build": "vite build && npm run build:server-ops",
     "preview": "vite preview",
     "test:server": "node scripts/test-server.mjs",
+    "test:site-theme": "node scripts/test-site-theme.mjs",
     "test:favorites": "tsx scripts/test-favorites.ts",
     "build:server-ops": "node scripts/build-server-ops.mjs",
     "smoke:api-v1": "node scripts/smoke-api-v1.mjs"

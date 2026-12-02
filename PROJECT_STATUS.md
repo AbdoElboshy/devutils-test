@@ -1,5 +1,16 @@
 # DevUtils Project Status
 
+## Instance-local appearance — 2026-12-02
+
+- Added Original/Aurora private preview and admin publishing, disabled until `DEVUTILS_THEME_FILE` is configured per instance. No database migration. Automated checks pass; browser, live authorization and staging isolation require verification. See `docs/SITE_THEME.md`.
+
+
+## Local security review — 2026-12-02
+
+- Fixed Markdown link attribute injection and added regression checks. CI now runs the favorites regression suite.
+- Local verification: 391 checks, 237 server checks, favorites regression, TypeScript, and production build passed. Live Supabase and deployment were not tested.
+
+
 Last updated: 2026-10-22
 
 ## Current release status
