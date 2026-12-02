@@ -106,3 +106,26 @@ Status: awaiting dependency installation, full test/build verification, and stag
 - Updated `.env.example`, `README.md`, `docs/GIT_AND_ROLLBACK.md`, `docs/IMPLEMENTATION_REPORT.md`, `package.json`, `package-lock.json`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, and `CHANGELOG.md`; added `INSTALL.md` and `DEPLOYMENT.md`.
 - Vite 7.3.8 and refreshed transitive dependencies resolve the advisories observed locally; `npm ci`, `npm audit`, theme/server/favorites/verification tests, TypeScript, and build passed. Stage the updated lockfile before production.
 - See the complete cumulative file manifest in `CHANGELOG.md`. No migrations; optional per-instance theme file remains required for publishing. No direct production comparison or deployment was performed.
+
+## Local billing signature slice (not deployed)
+
+- `server/paddle-signature.mjs`: raw-body Paddle signature verification helper.
+- `server/index.mjs`: webhook uses the helper; no entitlement logic changed.
+- `scripts/test-paddle-signature.mjs`, `package.json`, `.github/workflows/ci.yml`: regression tests and CI.
+- `docs/AWS_MYSQL_BILLING_PLAN.md`: migration and billing plan, known blockers.
+- `docs/PRODUCT_AUDIT_2026-12-02.md`, `docs/PRODUCT_ROADMAP_2026-12-02.md`, `docs/research/2026-12-02.md`: audit, roadmap and research baseline.
+
+This is not a complete payment integration or MySQL migration. No SQL migration,
+configuration change, database copy, deployment, or live provider test was made.
+Rollback of the code slice requires reverting these code/test changes as a unit;
+provider-side and database state are not backed up or restored by that revert.
+
+## Local MySQL favorites foundation (not wired or deployed)
+
+- `server/mysql/migrations/001_favorites.sql`: candidate test-only MySQL schema.
+- `server/mysql/favorites.mjs`: injected-pool, user-scoped repository.
+- `scripts/test-mysql-favorites.mjs`, `package.json`, `.github/workflows/ci.yml`:
+  fake-pool contract checks. This does not verify a real MySQL server, SQL dialect,
+  collation, isolation, actual concurrency, TLS, time-zone handling, account
+  deletion or HTTP authentication. No application endpoint uses this adapter.
+  Rollback is removal of these files; no database changes have been applied.

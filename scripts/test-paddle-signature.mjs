@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { verifyPaddleSignature } from "../server/paddle-signature.mjs";
+
+const secret = "test-only-secret";
+const now = 1_701_234_567_000;
+const ts = String(now / 1000);
+const body = Buffer.from('{"message":"hello 🌊"}\n');
+const signature = createHmac("sha256", secret).update(`${ts}:`).update(body).digest("hex");
+const args = { header: `ts=${ts};h1=${signature}`, body, secret, now };
+assert.equal(verifyPaddleSignature(args), true);
+assert.equal(verifyPaddleSignature({ ...args, body: Buffer.from(body.toString().trim()) }), false);
+assert.equal(verifyPaddleSignature({ ...args, secret: "wrong" }), false);
+assert.equal(verifyPaddleSignature({ ...args, now: now + 301_000 }), false);
+assert.equal(verifyPaddleSignature({ ...args, now: now - 301_000 }), false);
+assert.equal(verifyPaddleSignature({ ...args, now: now + 300_000 }), true);
+assert.equal(verifyPaddleSignature({ ...args, header: `ts=${ts};h1=${"0".repeat(64)};h1=${signature}` }), true);
+assert.equal(verifyPaddleSignature({ ...args, header: `ts=${ts};ts=${ts};h1=${signature}` }), false);
+assert.equal(verifyPaddleSignature({ ...args, header: `ts=${ts};h1=zzz` }), false);
+assert.equal(verifyPaddleSignature({ ...args, header: "" }), false);
+assert.equal(verifyPaddleSignature({ ...args, body: body.toString() }), false);
+assert.equal(verifyPaddleSignature({ ...args, secret: "" }), false);
+assert.equal(verifyPaddleSignature({ ...args, header: `ts=0${ts};h1=${signature}` }), false);
+console.log("Paddle signature checks passed (13 cases). This does not test billing processing or provider integration.");

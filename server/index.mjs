@@ -1,3 +1,4 @@
+import { verifyPaddleSignature } from "./paddle-signature.mjs";
 import { readSiteTheme, writeSiteTheme, isSiteTheme } from "./site-theme.mjs";
 import { mountApiV1, createGatewayStats, normalizePlanId, normalizeWorkflowSteps, planAllowsTeams, withinMemberLimit, canRemoveMember, canManageTeamWorkflows, checkMonthlyQuota, apiV1ErrorStatus, API_V1_PLAN_LIMITS, getExecuteOperation } from "./api-v1.mjs";
 import compression from "compression";
@@ -7,7 +8,7 @@ import rateLimit from "express-rate-limit";
 import helmet from "helmet";
 import { createClient } from "@supabase/supabase-js";
 import WebSocket from "ws";
-import { createHash, createHmac, randomUUID, timingSafeEqual, randomBytes } from "node:crypto";
+import { createHash, randomUUID, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1045,15 +1046,10 @@ app.get("/api/account/billing/config", async (req, res) => {
 app.post("/api/billing/paddle/webhook", express.raw({ type: "application/json", limit: "1mb" }), async (req, res) => {
   try {
     if (!PADDLE_WEBHOOK_SECRET) return res.status(503).json({ error: "Billing is not configured." });
-    const header = String(req.headers["paddle-signature"] ?? "");
-    const parts = Object.fromEntries(header.split(";").map((piece) => piece.split("=")).filter((pair) => pair.length === 2));
-    const ts = Number(parts.ts); const h1 = parts.h1 ?? "";
-    if (!Number.isFinite(ts) || !h1) return res.status(401).json({ error: "Invalid signature." });
-    if (Math.abs(Date.now() / 1000 - ts) > 300) return res.status(401).json({ error: "Stale signature." });
+    if (!verifyPaddleSignature({ header: req.headers["paddle-signature"], body: req.body, secret: PADDLE_WEBHOOK_SECRET })) {
+      return res.status(401).json({ error: "Invalid or stale signature." });
+    }
     const raw = req.body.toString("utf8");
-    const want = Buffer.from(createHmac("sha256", PADDLE_WEBHOOK_SECRET).update(`${ts}:${raw}`).digest("hex"), "utf8");
-    const given = Buffer.from(h1, "utf8");
-    if (given.length !== want.length || !timingSafeEqual(given, want)) return res.status(401).json({ error: "Invalid signature." });
     const event = JSON.parse(raw);
     if (!event?.event_id || typeof event.event_type !== "string") return res.status(400).json({ error: "Malformed event." });
     const { error: dupError } = await service.from("paddle_webhook_events").insert({

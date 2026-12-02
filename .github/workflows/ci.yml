@@ -19,6 +19,8 @@ jobs:
       - run: npx tsc --noEmit
       - run: npx tsx scripts/verify.ts
       - run: npm run test:server
+      - run: npm run test:paddle-signature
+      - run: npm run test:mysql-favorites
       - run: npm run test:favorites
       - run: npm run test:site-theme
       - run: npm run build
