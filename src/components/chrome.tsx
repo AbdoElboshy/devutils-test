@@ -36,7 +36,7 @@ export function ThemeToggle() {
   }, [theme]);
   const next = theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
   return (
-    <button type="button" onClick={() => setTheme(next)} title={`Theme: ${theme} (click for ${next})`}
+    <button type="button" onClick={() => setTheme(next)} title={`Theme: ${theme} (click for ${next})`} aria-label={`Theme: ${theme}. Switch to ${next}`}
       className="rounded-lg p-2 text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100">
       {theme === "light" ? <Sun size={17} /> : theme === "dark" ? <Moon size={17} /> : <Monitor size={17} />}
     </button>

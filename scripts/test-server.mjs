@@ -13,6 +13,7 @@ import {
   isCsrfValid,
   toToolOverrideDbRow,
   mergeToolRegistry,
+  prepareToolOverride,
   parseExtraOrigins,
   safeCollectionItemInput,
   safeConfig,
@@ -151,6 +152,28 @@ const baseTools = [
   { id: "beta", name: "Beta", slug: "beta", route: "/tools/beta", category: "dev", description: "d", keywords: [], aliases: [], related: [], capabilities: [], clientSide: true, howItWorks: [] },
   { id: "gamma", name: "Gamma", slug: "gamma", route: "/tools/gamma", category: "dev", description: "d", keywords: [], aliases: [], related: [], capabilities: [], clientSide: true, howItWorks: [] },
 ];
+ok("prospective invalid route preserves existing override and input", () => {
+  const existing = [{ id: "beta", name: "Custom Beta", visibility: "published" }];
+  const before = structuredClone(existing);
+  const result = prepareToolOverride(baseTools, existing, [], { id: "beta", slug: "alpha" });
+  assert.equal(result.broken.length, 1);
+  assert.equal(result.candidate.name, "Custom Beta");
+  assert.deepEqual(existing, before);
+});
+ok("prospective partial edit retains existing metadata and visibility", () => {
+  const existing = [{ id: "beta", name: "Custom Beta", visibility: "draft", featured: true }];
+  const result = prepareToolOverride(baseTools, existing, [], { id: "beta", description: "Updated description" });
+  assert.deepEqual(result.candidate, { ...existing[0], description: "Updated description" });
+  assert.deepEqual(result.broken, []);
+});
+ok("prospective new override detects invalid published routes", () => {
+  const result = prepareToolOverride(baseTools, [], [], { id: "gamma", slug: "beta" });
+  assert.equal(result.broken.length, 1);
+});
+ok("prospective draft may use a route otherwise occupied", () => {
+  const result = prepareToolOverride(baseTools, [], [], { id: "gamma", slug: "beta", visibility: "draft" });
+  assert.deepEqual(result.broken, []);
+});
 ok("draft tools hidden from public merge", () => {
   const merged = mergeToolRegistry(baseTools, [{ id: "beta", visibility: "draft" }], []);
   assert.deepEqual(merged.tools.map((t) => t.id), ["alpha", "gamma"]);

@@ -1,5 +1,10 @@
 # DevUtils Project Status
 
+## Tool safety and accessibility — 2026-12-02
+
+- Prospective registry validation now happens before an admin tool write; invalid routes no longer trigger deletion of previous metadata. Category edits require registered IDs. Keyboard/touch controls and reduced-motion handling improved. Local server tests: 241 passed. Concurrent-admin transactions and live Supabase/browser integration remain unverified.
+
+
 ## Aurora navy refinement — 2026-12-02
 
 - Restored and refined navy dark mode after user feedback. Light Aurora remains unchanged. Automated checks passed; staging visual review remains outstanding.

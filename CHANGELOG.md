@@ -311,3 +311,21 @@ The production server has not been directly inspected or deployed from this work
   server tests (237), favorites regression, verification suite (392), TypeScript
   and production build passed locally. Live Supabase, production parity, browser
   accessibility and end-to-end authorization remain unverified in this workspace.
+
+## [2026-12-02] Tool management safety and accessibility
+
+### UPDATED
+- `server/lib.mjs` — prepares a complete prospective tool override and validates its routes without mutating persisted data; administration reliability.
+- `server/index.mjs` — validates registered categories and prospective routes before writing, rather than deleting an existing override on validation failure; server/API behavior.
+- `scripts/test-server.mjs` — adds regression checks for prospective invalid routes, preserved metadata and draft visibility; testing.
+- `src/App.tsx` — adds tool-specific accessible favorite/pin names and shows controls on keyboard focus and small screens; accessibility.
+- `src/components/chrome.tsx` — gives the appearance toggle an explicit accessible name; accessibility.
+- `src/index.css` — respects reduced motion in both themes and shows favorite/pin controls on touch devices; accessibility.
+- `CHANGELOG.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, `docs/IMPLEMENTATION_REPORT.md` — record scope, limitations and verification; documentation.
+
+### ADDED / DELETED / RENAMED
+- None. No database migrations, environment variables or dependencies changed.
+
+### TESTS AND LIMITATIONS
+- Server helper tests: 241 passed; theme storage, favorites regression, 392 verification checks, TypeScript, build and npm audit passed locally.
+- Route prevalidation is not transactional across concurrent admin requests; the existing database slug constraint remains important. The server route and provider behavior still require isolated Supabase integration testing. No production deployment was performed.

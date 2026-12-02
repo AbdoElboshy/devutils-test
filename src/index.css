@@ -399,3 +399,10 @@ select option { color: #18181b; background-color: #ffffff; }
 }
 @media (max-width: 800px) { .aurora-ops-grid { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 520px) { :root.dark[data-site-theme="aurora"] .aurora-ops { margin-top: 55px; }.aurora-ops-heading { align-items: start; flex-direction: column; }.aurora-ops-grid { grid-template-columns: 1fr; } }
+
+/* Respect operating-system reduced-motion settings across both site themes. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+@media (hover: none) { .du-tool-card button[aria-pressed] { opacity: 1; } }

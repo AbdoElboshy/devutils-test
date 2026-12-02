@@ -324,12 +324,12 @@ export function ToolCard({ tool, onNav }: { tool: Tool; onNav: (p: string) => vo
           </button>
           <p className="mt-1 line-clamp-2 text-[12.5px] leading-relaxed text-zinc-500 dark:text-zinc-400">{tool.description}</p>
         </div>
-        <button type="button" onClick={() => toggle(tool.id)} aria-label="Favorite" aria-pressed={has(tool.id)}
-          className={cn("rounded-md p-1", has(tool.id) ? "text-amber-400" : "text-zinc-300 opacity-0 hover:text-zinc-500 group-hover:opacity-100 dark:text-zinc-600")}>
+        <button type="button" onClick={() => toggle(tool.id)} aria-label={`Favorite ${tool.name}`} aria-pressed={has(tool.id)}
+          className={cn("rounded-md p-1", has(tool.id) ? "text-amber-400" : "text-zinc-300 opacity-0 max-sm:opacity-100 focus-visible:opacity-100 hover:text-zinc-500 group-hover:opacity-100 dark:text-zinc-600")}>
           <Star size={15} fill={has(tool.id) ? "currentColor" : "none"} />
         </button>
-        <button type="button" onClick={() => togglePin(tool.id)} aria-label="Pin tool" aria-pressed={hasPin(tool.id)}
-          className={cn("rounded-md p-1", hasPin(tool.id) ? "text-emerald-500" : "text-zinc-300 opacity-0 hover:text-zinc-500 group-hover:opacity-100 dark:text-zinc-600")}>
+        <button type="button" onClick={() => togglePin(tool.id)} aria-label={`Pin ${tool.name}`} aria-pressed={hasPin(tool.id)}
+          className={cn("rounded-md p-1", hasPin(tool.id) ? "text-emerald-500" : "text-zinc-300 opacity-0 max-sm:opacity-100 focus-visible:opacity-100 hover:text-zinc-500 group-hover:opacity-100 dark:text-zinc-600")}>
           <Pin size={15} fill={hasPin(tool.id) ? "currentColor" : "none"} />
         </button>
       </div>

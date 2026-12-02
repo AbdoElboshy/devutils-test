@@ -1,5 +1,10 @@
 # Update Manifest — corrected release candidate
 
+## Tool safety and accessibility — 2026-12-02
+
+- Modified: `server/lib.mjs`, `server/index.mjs`, `scripts/test-server.mjs`, `src/App.tsx`, `src/components/chrome.tsx`, `src/index.css`, `CHANGELOG.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, `docs/IMPLEMENTATION_REPORT.md`. No additions, deletions, migrations, environment or dependency changes. Server tests 241, verification 392, theme/favorites tests, TypeScript, build and npm audit passed. Concurrent updates and live Supabase/browser tests remain outstanding.
+
+
 ## Aurora navy refinement — 2026-12-02
 
 - Modified: `src/index.css`, `src/pages/admin.tsx`, `docs/SITE_THEME.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, `CHANGELOG.md`. Added/deleted: none. No database, API, environment or dependency changes. Automated checks passed; staging visual review remains outstanding.

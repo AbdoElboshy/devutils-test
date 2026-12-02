@@ -370,3 +370,16 @@ Full procedure, verification checklist, and rollback: `INSTALL.md`,
   Remaining work includes validating the current live schema/migration history,
   role and session flows, admin operations, accessibility, theme audit logging,
   URL compatibility, backup/restore, and production-only configuration.
+
+### Tool management safety follow-up — 2026-12-02
+
+Previously a failing post-write route check deleted the edited tool's override,
+including any earlier administrator metadata. Tool edits now prepare and validate
+prospective registry state before writing; partial metadata is retained and
+unregistered category IDs are rejected. Four pure regression cases cover route
+collisions, preserved metadata and draft visibility. This removes that destructive
+failure path, but does not serialize concurrent administrator updates or test the
+real Supabase route end to end. Those require an isolated provider and potentially
+a transactional database-side operation. Keyboard/touch visibility of card
+controls, accessible names and reduced-motion handling were improved; a full
+accessibility audit remains outstanding. Server tests now report 241 passed.
