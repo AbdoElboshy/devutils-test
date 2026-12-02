@@ -1,5 +1,10 @@
 # DevUtils Project Status
 
+## Aurora navy refinement — 2026-12-02
+
+- Restored and refined navy dark mode after user feedback. Light Aurora remains unchanged. Automated checks passed; staging visual review remains outstanding.
+
+
 ## Emerald dark mode — 2026-12-02
 
 - Changed Aurora dark mode from graphite/amber to forest emerald per user preference; light Aurora remains unchanged. Automated checks passed; staging visual review remains outstanding.

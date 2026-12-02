@@ -258,3 +258,8 @@ Branch: `phase5/accounts`
 
 - Replaced the graphite/amber dark palette with forest emerald and green accents. Light Aurora and Original remain unchanged.
 - Automated checks passed; staging browser review remains outstanding. No database, API, environment or dependency changes.
+
+## [2026-12-02] Aurora navy refinement
+
+- Restored Aurora's navy dark mode with more layered surfaces, restrained highlights and operations shortcuts; light Aurora and Original remain unchanged.
+- Automated checks pass; staging browser review remains outstanding. No database, API, environment, or dependency changes.

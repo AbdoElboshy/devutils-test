@@ -1,5 +1,10 @@
 # Update Manifest — corrected release candidate
 
+## Aurora navy refinement — 2026-12-02
+
+- Modified: `src/index.css`, `src/pages/admin.tsx`, `docs/SITE_THEME.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, `CHANGELOG.md`. Added/deleted: none. No database, API, environment or dependency changes. Automated checks passed; staging visual review remains outstanding.
+
+
 ## Emerald dark mode — 2026-12-02
 
 - Modified: `src/index.css`, `src/pages/admin.tsx`, `docs/SITE_THEME.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, `CHANGELOG.md`. Added/deleted files: none. No database, API, environment or dependency changes. Automated checks passed; staging browser review remains outstanding.
