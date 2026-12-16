@@ -1,3 +1,5 @@
+import { verifyPaddleSignature } from "./paddle-signature.mjs";
+import { readSiteTheme, writeSiteTheme, isSiteTheme } from "./site-theme.mjs";
 import { mountApiV1, createGatewayStats, normalizePlanId, normalizeWorkflowSteps, planAllowsTeams, withinMemberLimit, canRemoveMember, canManageTeamWorkflows, checkMonthlyQuota, apiV1ErrorStatus, API_V1_PLAN_LIMITS, getExecuteOperation } from "./api-v1.mjs";
 import compression from "compression";
 import cookieParser from "cookie-parser";
@@ -6,7 +8,7 @@ import rateLimit from "express-rate-limit";
 import helmet from "helmet";
 import { createClient } from "@supabase/supabase-js";
 import WebSocket from "ws";
-import { createHash, createHmac, randomUUID, timingSafeEqual, randomBytes } from "node:crypto";
+import { createHash, randomUUID, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,6 +39,7 @@ import {
   validatePublishableSlug,
   mergeFeatureFlags,
   findBrokenTools,
+  prepareToolOverride,
 } from "./lib.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -321,6 +324,13 @@ app.get("/api/health", async (_req, res) => {
   } catch {
     res.status(503).json({ status: "degraded" });
   }
+});
+// Instance-local storage keeps staging and production independent even with shared Supabase.
+const siteThemeFile = process.env.DEVUTILS_THEME_FILE || "";
+app.get("/api/site-theme", async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  try { res.json({ theme: await readSiteTheme(siteThemeFile) }); }
+  catch { res.status(503).json({ error: "Theme setting unavailable." }); }
 });
 app.get("/runtime-config.js", async (_req, res) => {
   let flags = {};
@@ -1036,15 +1046,10 @@ app.get("/api/account/billing/config", async (req, res) => {
 app.post("/api/billing/paddle/webhook", express.raw({ type: "application/json", limit: "1mb" }), async (req, res) => {
   try {
     if (!PADDLE_WEBHOOK_SECRET) return res.status(503).json({ error: "Billing is not configured." });
-    const header = String(req.headers["paddle-signature"] ?? "");
-    const parts = Object.fromEntries(header.split(";").map((piece) => piece.split("=")).filter((pair) => pair.length === 2));
-    const ts = Number(parts.ts); const h1 = parts.h1 ?? "";
-    if (!Number.isFinite(ts) || !h1) return res.status(401).json({ error: "Invalid signature." });
-    if (Math.abs(Date.now() / 1000 - ts) > 300) return res.status(401).json({ error: "Stale signature." });
+    if (!verifyPaddleSignature({ header: req.headers["paddle-signature"], body: req.body, secret: PADDLE_WEBHOOK_SECRET })) {
+      return res.status(401).json({ error: "Invalid or stale signature." });
+    }
     const raw = req.body.toString("utf8");
-    const want = Buffer.from(createHmac("sha256", PADDLE_WEBHOOK_SECRET).update(`${ts}:${raw}`).digest("hex"), "utf8");
-    const given = Buffer.from(h1, "utf8");
-    if (given.length !== want.length || !timingSafeEqual(given, want)) return res.status(401).json({ error: "Invalid signature." });
     const event = JSON.parse(raw);
     if (!event?.event_id || typeof event.event_type !== "string") return res.status(400).json({ error: "Malformed event." });
     const { error: dupError } = await service.from("paddle_webhook_events").insert({
@@ -1430,6 +1435,20 @@ app.post("/api/analytics/events", analyticsLimit, requireOrigin, requireCsrf, as
 app.use("/api/admin", adminLimit, requireOrigin, requireCsrf, requireSession, requireRole("moderator"));
 
 app.get("/api/admin/me", (req, res) => res.json({ role: req.devutils.adminRole, userId: req.devutils.user.id, email: req.devutils.user.email }));
+app.get("/api/admin/site-theme", requireRole("admin"), async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  try { res.json({ theme: await readSiteTheme(siteThemeFile), configured: Boolean(siteThemeFile) }); }
+  catch { res.status(503).json({ error: "Theme setting unavailable. Check server storage." }); }
+});
+app.put("/api/admin/site-theme", requireRole("admin"), async (req, res) => {
+  if (!isSiteTheme(req.body?.theme)) return res.status(400).json({ error: "Invalid theme." });
+  if (!siteThemeFile) return res.status(503).json({ error: "Theme storage is not configured on this instance." });
+  try {
+    await writeSiteTheme(siteThemeFile, req.body.theme);
+    res.set("Cache-Control", "no-store").json({ theme: req.body.theme });
+  } catch { res.status(503).json({ error: "Could not save theme. Check server storage permissions." }); }
+});
+
 
 /* p12: gateway observability for admins/moderators. Per-process (advisory,
      resets on restart); shape pinned by unit tests in scripts/test-server.mjs. */
@@ -1494,25 +1513,24 @@ app.put("/api/admin/tools/:id", requireRole("admin"), async (req, res) => {
       tags: result.value.tags ?? null,
       related: result.value.related ?? null,
     }, req.devutils.user.id, new Date().toISOString());
-    const r = await service.from("tool_overrides").upsert(row, { onConflict: "id" }).select().single();
-    if (r.error) return sendError(res, r.error, "Tool update failed.");
-    invalidateRegistry();
-    /* WS C: publish-time broken-route validation. If this override would create
-       a duplicate or unresolvable public route, roll it back so the public
-       registry can never break. */
-    const merged = await registry({ includeUnpublished: true, maxAgeMs: 0 });
-    const broken = findBrokenTools(merged.allTools, baseRegistry.tools.map((tool) => tool.id));
+    if (row.category !== undefined && !baseRegistry.categories.some((category) => category.id === row.category)) {
+      return res.status(400).json({ errors: ["Category is not registered in this build."] });
+    }
+    // Validate the prospective registry before any write. Never delete a prior
+    // override when a proposed change fails validation.
+    const { candidate, broken } = prepareToolOverride(baseRegistry.tools, overrides.tools, overrides.categories, row);
     if (broken.length) {
-      await service.from("tool_overrides").delete().eq("id", id);
-      invalidateRegistry();
       return res.status(400).json({ errors: broken.map((entry) => `Tool ${entry.id}: ${entry.reason}`) });
     }
-    const changed = previous ? (previous.visibility ?? "published") !== (row.visibility ?? "published") || previous.enabled !== row.enabled : true;
+    const r = await service.from("tool_overrides").upsert(candidate, { onConflict: "id" }).select().single();
+    if (r.error) return sendError(res, r.error, "Tool update failed.");
+    invalidateRegistry();
+    const changed = previous ? (previous.visibility ?? "published") !== (candidate.visibility ?? "published") || previous.enabled !== candidate.enabled : true;
     /* WS C: version history - one row per saved change. Best-effort: the
        override is already committed; a history write failure is logged, not fatal. */
-    const history = await service.from("tool_override_versions").insert({ tool_id: id, patch: row, change_kind: changed ? "visibility" : "update", changed_by: req.devutils.user.id });
+    const history = await service.from("tool_override_versions").insert({ tool_id: id, patch: candidate, change_kind: changed ? "visibility" : "update", changed_by: req.devutils.user.id });
     if (history.error) console.error("[DevUtils] Version history write failed:", { tool_id: id, code: history.error.code ?? "unknown" });
-    if (!(await recordAdminAuditOrRespond(res, req.devutils.user.id, changed ? "tool_visibility_changed" : "tool_config_changed", { tool_id: id, visibility: row.visibility ?? "published" }))) return;
+    if (!(await recordAdminAuditOrRespond(res, req.devutils.user.id, changed ? "tool_visibility_changed" : "tool_config_changed", { tool_id: id, visibility: candidate.visibility ?? "published" }))) return;
     res.json(r.data);
   } catch (error) {
     sendError(res, error, "Tool update failed.");
