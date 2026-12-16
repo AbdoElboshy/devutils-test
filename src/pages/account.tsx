@@ -52,7 +52,7 @@ function PaddleCheckoutPanel() {
     script.onload = init;
     document.head.appendChild(script);
   }, [cfg]);
-  if (!cfg?.configured || !cfg.prices) return <p className="mt-4 rounded-xl border border-dashed border-zinc-300 p-4 text-[13px] leading-relaxed text-zinc-500 dark:border-zinc-700">No payment provider is configured, so DevUtils presents no checkout, cancellation, or pricing actions that cannot work. Plan changes are applied by an administrator, recorded in the ledger above, and take effect immediately. The ledger is provider-independent and ready to feed a Stripe, Paddle, or Lemon Squeezy integration.</p>;
+  if (!cfg?.configured || !cfg.prices) return <p className="mt-4 rounded-xl border border-dashed border-zinc-300 p-4 text-[13px] leading-relaxed text-zinc-500 dark:border-zinc-700">Online checkout is temporarily unavailable. No payment or cancellation actions are available here.</p>;
   const start = (priceId: string) => {
     const P = (window as unknown as PaddleGlobal).Paddle;
     if (!P?.Checkout) return;

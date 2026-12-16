@@ -20,6 +20,7 @@ jobs:
       - run: npx tsx scripts/verify.ts
       - run: npm run test:server
       - run: npm run test:paddle-signature
+      - run: npm run test:billing-unavailable
       - run: npm run test:mysql-favorites
       - run: npm run test:mysql-config
       - run: npm run test:favorites
