@@ -14,7 +14,8 @@
     "smoke:api-v1": "node scripts/smoke-api-v1.mjs",
     "test:paddle-signature": "node scripts/test-paddle-signature.mjs",
     "test:mysql-favorites": "node scripts/test-mysql-favorites.mjs",
-    "test:mysql-integration": "node scripts/test-mysql-integration.mjs"
+    "test:mysql-integration": "node scripts/test-mysql-integration.mjs",
+    "test:mysql-config": "node scripts/test-mysql-config.mjs"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",

@@ -138,3 +138,12 @@ provider-side and database state are not backed up or restored by that revert.
 - `package.json`, `package-lock.json`: mysql2 test dependency and test command.
 - `docs/AWS_MYSQL_BILLING_PLAN.md`: test scope and limitations.
 - No real MySQL execution in this workspace; CI success remains unverified.
+
+## MySQL connection safety groundwork (not deployed)
+
+- `server/mysql/connection-config.mjs`, `scripts/test-mysql-config.mjs`: CA-backed
+  TLS and hostname-verification options and unit tests; no connection is made.
+- `server/mysql/favorites.mjs`, `scripts/test-mysql-favorites.mjs`,
+  `scripts/test-mysql-integration.mjs`: canonicalize UUID case and regressions.
+- `package.json`, `.github/workflows/ci.yml`, `docs/AWS_MYSQL_BILLING_PLAN.md`:
+  test command, CI and status. No schema/data change; not wired to live routes.

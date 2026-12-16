@@ -25,6 +25,7 @@ try {
   const b = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
   await repo.toggle(a, "tool", "json");
   assert.equal((await repo.list(a)).length, 1);
+  assert.equal((await repo.list(a.toUpperCase())).length, 1, "UUID case variants must address the same user");
   assert.equal((await repo.list(b)).length, 0);
   await repo.toggle(b, "tool", "json");
   await repo.toggle(a, "tool", "json");

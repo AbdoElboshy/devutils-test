@@ -170,3 +170,15 @@ isolated MySQL 8.4 service. This test was **not run locally** because this
 workspace has no MySQL server or container runtime; CI must pass before relying
 on it. Never run it against staging or production. This test does not establish
 TLS, authentication, account deletion, backup/restore or migration parity.
+
+## MySQL TLS connection foundation
+
+`server/mysql/connection-config.mjs` prepares mysql2 options for a future remote
+connection, with a provisioned CA, hostname verification enabled explicitly,
+TLS 1.2 minimum and no plaintext fallback. It requires a DNS hostname (not an IP)
+matching a certificate SAN; DNS and certificate provisioning are still required.
+It is not wired to application routes, and unit tests do not verify a real TLS
+handshake. A local-socket test on the user's disposable MySQL 8.4 server at
+commit `2933fce` passed isolation, case distinctions and concurrent toggles.
+Production is still on Supabase. Re-test the subsequent UUID normalization change
+against real MySQL; it was not included in that run.
