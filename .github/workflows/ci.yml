@@ -29,7 +29,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mysql:
-        image: mysql:8.4
+        # Avoid Docker Hub anonymous pull limits on shared GitHub runners.
+        image: public.ecr.aws/docker/library/mysql:8.4
         env:
           MYSQL_ROOT_PASSWORD: ci-only-password
           MYSQL_DATABASE: devutils_ci_favorites
