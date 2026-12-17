@@ -46,3 +46,21 @@ these requirements are met. A two-day completion cannot be guaranteed.
 The quarantine's HTTP tests mount the route on an isolated Express app, not the
 full gateway or provider. They check config and a 503 webhook; they do not test
 provider retries, auth, a deployed environment or subscription reconciliation.
+
+## Live privilege review (operator-provided SQL results)
+
+RLS was reported enabled on all public tables. However, `anon` and
+`authenticated` both have TRUNCATE, REFERENCES and TRIGGER on `rate_limit_hits`,
+`team_members`, `team_workflows` and `teams`. TRUNCATE is not governed by RLS:
+this is a launch blocker. `docs/security/revoke-unsafe-table-privileges.sql` is a
+manual, atomic, scoped candidate; not yet executed or tested against a PostgreSQL
+server by this agent. Capture the live ACLs first, verify after application and
+smoke test service-role operations. It deliberately preserves CRUD grants and
+does not resolve unrelated issues. Recheck all privileges and default grants.
+
+The live owner-mismatch query reported zero collection items with a different
+parent owner. The observed INSERT/UPDATE RLS checks only the item's user ID, not
+the parent owner; an authorization vulnerability is possible with a known foreign
+collection ID. Reproduce using isolated synthetic users and inspect live FK and
+constraints before implementing a policy fix. The profile plan-update privilege
+result was not supplied. Paddle was reported sandbox-only, no real payments.
