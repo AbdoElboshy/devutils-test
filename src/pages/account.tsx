@@ -19,56 +19,10 @@ const sections: { id: AccountSection; label: string; icon: typeof Gauge }[] = [
   { id: "presets", label: "Presets", icon: Bookmark },
   { id: "api-keys", label: "API keys", icon: KeyRound },
   { id: "usage", label: "Usage", icon: Gauge },
-  { id: "billing", label: "Billing", icon: Shield },
   { id: "security", label: "Security", icon: AlertTriangle }, { id: "collections", label: "Collections", icon: FolderOpen }, { id: "teams", label: "Teams", icon: Users }, { id: "settings", label: "Settings", icon: Settings },
 ];
 
 const emptyUsage = (): UsageSummary => ({ toolRuns: 0, workflowRuns: 0, apiRequests: 0, integrationCalls: 0, periodStart: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString() });
-
-/* p21: env-gated Paddle checkout. Renders the original honesty note when billing is unconfigured. */
-type PaddleBillingConfig = { configured: boolean; environment?: string; clientToken?: string; prices?: { proMonthly: string; proYearly: string; teamMonthly: string; teamYearly: string } };
-type PaddleGlobal = { Paddle?: { Environment?: { set: (e: string) => void }; Initialized?: boolean; Initialize?: (o: { token: string }) => void; Checkout?: { open: (o: Record<string, unknown>) => void } } };
-
-function PaddleCheckoutPanel() {
-  const auth = useAuth();
-  const [cfg, setCfg] = useState<PaddleBillingConfig | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch<PaddleBillingConfig>("/api/account/billing/config").then((data) => { if (!cancelled) setCfg(data); }).catch(() => { if (!cancelled) setCfg({ configured: false }); });
-    return () => { cancelled = true; };
-  }, []);
-  useEffect(() => {
-    if (!cfg?.configured) return;
-    const init = () => {
-      const P = (window as unknown as PaddleGlobal).Paddle;
-      if (!P?.Initialize) return;
-      if (cfg.environment === "sandbox") P.Environment?.set("sandbox");
-      if (!P.Initialized) P.Initialize({ token: cfg.clientToken ?? "" });
-    };
-    if ((window as unknown as PaddleGlobal).Paddle) { init(); return; }
-    const script = document.createElement("script");
-    script.src = "https://cdn.paddle.com/paddle/v2/paddle.js";
-    script.async = true;
-    script.onload = init;
-    document.head.appendChild(script);
-  }, [cfg]);
-  if (!cfg?.configured || !cfg.prices) return <p className="mt-4 rounded-xl border border-dashed border-zinc-300 p-4 text-[13px] leading-relaxed text-zinc-500 dark:border-zinc-700">No payment provider is configured, so DevUtils presents no checkout, cancellation, or pricing actions that cannot work. Plan changes are applied by an administrator, recorded in the ledger above, and take effect immediately. The ledger is provider-independent and ready to feed a Stripe, Paddle, or Lemon Squeezy integration.</p>;
-  const start = (priceId: string) => {
-    const P = (window as unknown as PaddleGlobal).Paddle;
-    if (!P?.Checkout) return;
-    P.Checkout.open({ items: [{ priceId, quantity: 1 }], customData: { user_id: auth.user?.id } });
-  };
-  const items: [string, string][] = [["Pro — $9/month", cfg.prices.proMonthly], ["Pro — $90/year", cfg.prices.proYearly], ["Team — $39/month", cfg.prices.teamMonthly], ["Team — $390/year", cfg.prices.teamYearly]];
-  return (
-    <div className="mt-4 space-y-3">
-      <p className="text-[13px] font-semibold">Upgrade — checkout handled by Paddle (merchant of record)</p>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {items.map(([label, priceId]) => <Btn key={priceId} onClick={() => start(priceId)}>{label}</Btn>)}
-      </div>
-      <p className="text-[12px] leading-relaxed text-zinc-500">Payment, invoicing, and taxes are handled by Paddle. Your plan updates automatically once payment completes; the ledger above records every change.</p>
-    </div>
-  );
-}
 
 export function AccountPage({ section, onNav }: { section: AccountSection; onNav: (route: string) => void }) {
   const auth = useAuth();
@@ -126,7 +80,7 @@ if (!auth.enabled) return <AccountUnavailable onNav={onNav} />;
     <div className="mx-auto w-full max-w-6xl px-4 pb-20 pt-7 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><p className="text-[12px] font-bold uppercase tracking-wide text-emerald-600">Account</p><h1 className="mt-1 text-2xl font-extrabold tracking-tight">{sections.find((item) => item.id === section)?.label ?? section.replace(/-/g, " ")}</h1></div>
-        <div className="flex items-center gap-2"><span className="hidden text-right sm:block"><span className="block text-[12.5px] font-semibold">{auth.user.displayName || auth.user.email}</span><span className="block text-[11px] uppercase tracking-wide text-zinc-400">{auth.user.planId} plan</span></span><Btn variant="ghost" onClick={() => { void auth.signOut().then(() => onNav("/")); }}><LogOut size={14} /> Sign out</Btn></div>
+        <div className="flex items-center gap-2"><span className="hidden text-right sm:block"><span className="block text-[12.5px] font-semibold">{auth.user.displayName || auth.user.email}</span></span><Btn variant="ghost" onClick={() => { void auth.signOut().then(() => onNav("/")); }}><LogOut size={14} /> Sign out</Btn></div>
       </div>
       <div className="mt-5 grid gap-5 lg:grid-cols-[190px_1fr]">
         <nav className="flex gap-1 overflow-x-auto pb-1 lg:block lg:space-y-1" aria-label="Account navigation">
@@ -145,7 +99,7 @@ if (!auth.enabled) return <AccountUnavailable onNav={onNav} />;
               {section === "collections" && <CollectionsSection collections={collections} onReload={load} />}
               {section === "api-keys" && <ApiKeysSection userId={auth.user.id} keys={keys} onChanged={refreshKeys} />}
               {section === "usage" && <UsageSection usage={usage} user={auth.user} />}
-              {section === "billing" && <BillingSection plan={auth.user.planId} apiLimit={platform.capabilities.getLimit(auth.user, "api_requests_per_month")} />}
+              {section === "billing" && <BillingSection />}
               {section === "teams" && <TeamsSection user={auth.user} />}
               {(section === "security" || section === "settings") && <SettingsSection profile={profile} onNav={onNav} />}
             </>
@@ -385,7 +339,7 @@ function UsageSection({ usage, user }: { usage: UsageSummary; user: User }) {
   const remaining = apiLimit === null ? null : Math.max(0, apiLimit - usage.apiRequests);
   const periodStart = new Date(usage.periodStart);
   const resetsOn = new Date(Date.UTC(periodStart.getUTCFullYear(), periodStart.getUTCMonth() + 1, 1)).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
-  return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Usage since {new Date(usage.periodStart).toLocaleDateString()}</h2><p className="mt-1 text-[12.5px] text-zinc-500">Only operation names, IDs, counts and timestamps are recorded. Inputs and outputs are excluded.</p><p className="mt-1 text-[12.5px] text-zinc-500">Plan <span className="font-semibold capitalize">{user.planId}</span> · {remaining === null ? "unlimited API requests" : `${remaining.toLocaleString()} of ${(apiLimit ?? 0).toLocaleString()} API requests remaining`} this month · resets {resetsOn}.</p><div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5"><Stat label="Tool runs" value={usage.toolRuns.toLocaleString()} /><Stat label="Workflow runs" value={usage.workflowRuns.toLocaleString()} /><Stat label="API requests" value={`${usage.apiRequests.toLocaleString()} / ${apiLimit ?? "∞"}`} /><Stat label="API remaining" value={remaining === null ? "∞" : remaining.toLocaleString()} /><Stat label="Integration calls" value={usage.integrationCalls.toLocaleString()} /></div></Panel>;
+  return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Usage since {new Date(usage.periodStart).toLocaleDateString()}</h2><p className="mt-1 text-[12.5px] text-zinc-500">Only operation names, IDs, counts and timestamps are recorded. Inputs and outputs are excluded.</p><p className="mt-1 text-[12.5px] text-zinc-500">API usage · {remaining === null ? "unlimited API requests" : `${remaining.toLocaleString()} of ${(apiLimit ?? 0).toLocaleString()} API requests remaining`} this month · resets {resetsOn}.</p><div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5"><Stat label="Tool runs" value={usage.toolRuns.toLocaleString()} /><Stat label="Workflow runs" value={usage.workflowRuns.toLocaleString()} /><Stat label="API requests" value={`${usage.apiRequests.toLocaleString()} / ${apiLimit ?? "∞"}`} /><Stat label="API remaining" value={remaining === null ? "∞" : remaining.toLocaleString()} /><Stat label="Integration calls" value={usage.integrationCalls.toLocaleString()} /></div></Panel>;
 }
 
 type TeamRow = { id: string; name: string; created_at: string; role: "owner" | "admin" | "member"; memberCount: number };
@@ -501,7 +455,7 @@ async function act(request: () => Promise<unknown>) {
     finally { setBusy(false); }
   }
 
-if (!enabled) return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</h2><p className="mt-3 rounded-xl border border-dashed border-zinc-300 p-4 text-[13px] leading-relaxed text-zinc-500 dark:border-zinc-700">Team workspaces are available on the team and enterprise plans. Your current plan: <span className="font-semibold capitalize">{user.planId}</span>. An administrator can change plans from the admin console.</p></Panel>;
+if (!enabled) return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</h2><p className="mt-3 rounded-xl border border-dashed border-zinc-300 p-4 text-[13px] leading-relaxed text-zinc-500 dark:border-zinc-700">Team workspaces are not currently available for this account.</p></Panel>;
 
 return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</h2>
     <p className="mt-1 text-[12.5px] text-zinc-500">Member limit on this plan: {memberLimit === null ? "unlimited" : memberLimit}. Members are added by their account email address.</p>
@@ -619,23 +573,9 @@ return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</
   </Panel>;
 }
 
-type BillingEventRow = { id: string; kind: string; old_plan_id: string | null; new_plan_id: string; source: string; note: string | null; created_at: string };
-
-function BillingSection({ plan, apiLimit }: { plan: string; apiLimit: number | null }) {
-  const [events, setEvents] = useState<BillingEventRow[]>([]);
-  useEffect(() => { (async () => { try { const r = await apiFetch<{ events: BillingEventRow[] }>("/api/account/billing"); setEvents(r.events ?? []); } catch { setEvents([]); } })(); }, []);
-  return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Plan and billing</h2>
-    <p className="mt-2 text-[13px]">Current plan: <span className="rounded bg-emerald-100 px-2 py-1 font-semibold capitalize text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">{plan}</span></p>
-    <p className="mt-3 text-[13px] text-zinc-500">Monthly API quota on this plan: <span className="font-semibold text-zinc-700 dark:text-zinc-300">{apiLimit === null ? "unlimited" : `${apiLimit.toLocaleString()} requests`}</span>.</p>
-    <p className="mt-4 text-[11px] font-bold uppercase tracking-wide text-zinc-400">Plan history</p>
-    {events.length === 0 ? <p className="mt-1 text-[12.5px] text-zinc-500">No plan changes recorded yet.</p> : <div className="mt-1">{events.map((e) => (
-      <div key={e.id} className="flex items-center justify-between gap-2 border-b border-zinc-100 py-1.5 last:border-0 dark:border-zinc-800">
-        <span className="text-[12.5px]"><span className="font-medium capitalize">{e.old_plan_id ?? "—"} → {e.new_plan_id}</span> <span className="text-zinc-500">· {e.source}</span></span>
-        <span className="text-[11.5px] text-zinc-400">{new Date(e.created_at).toLocaleString()}</span>
-      </div>
-    ))}</div>}
-    <PaddleCheckoutPanel />
-  </Panel>;}
+function BillingSection() {
+  return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Billing unavailable</h2><p className="mt-2 text-[13px] text-zinc-500">Paid plans and online checkout are not available.</p></Panel>;
+}
 
 function SettingsSection({ profile, onNav }: { profile: Profile | null; onNav: (route: string) => void }) {
   const auth = useAuth();

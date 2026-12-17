@@ -1,4 +1,4 @@
-import { verifyPaddleSignature } from "./paddle-signature.mjs";
+import { mountBillingUnavailable } from "./billing-unavailable.mjs";
 import { readSiteTheme, writeSiteTheme, isSiteTheme } from "./site-theme.mjs";
 import { mountApiV1, createGatewayStats, normalizePlanId, normalizeWorkflowSteps, planAllowsTeams, withinMemberLimit, canRemoveMember, canManageTeamWorkflows, checkMonthlyQuota, apiV1ErrorStatus, API_V1_PLAN_LIMITS, getExecuteOperation } from "./api-v1.mjs";
 import compression from "compression";
@@ -69,19 +69,6 @@ const APP_URL = new URL(process.env.APP_URL);
 const SUPABASE_ORIGIN = new URL(process.env.SUPABASE_URL).origin;
 const EXTRA_ORIGINS = parseExtraOrigins(process.env.ALLOWED_ORIGINS);
 
-/* p21: Paddle billing — env-gated. Absent vars disable every billing surface. */
-const PADDLE_CLIENT_TOKEN = process.env.PADDLE_CLIENT_TOKEN ?? "";
-const PADDLE_WEBHOOK_SECRET = process.env.PADDLE_WEBHOOK_SECRET ?? "";
-const PADDLE_ENV = process.env.PADDLE_ENV === "live" ? "live" : "sandbox";
-const PADDLE_PRICES = {
-  [process.env.PADDLE_PRICE_PRO_MONTHLY ?? ""]: "pro",
-  [process.env.PADDLE_PRICE_PRO_YEARLY ?? ""]: "pro",
-  [process.env.PADDLE_PRICE_TEAM_MONTHLY ?? ""]: "team",
-  [process.env.PADDLE_PRICE_TEAM_YEARLY ?? ""]: "team",
-};
-const PADDLE_BILLING_CONFIGURED = Boolean(PADDLE_CLIENT_TOKEN) && Boolean(PADDLE_WEBHOOK_SECRET)
-  && Boolean(process.env.PADDLE_PRICE_PRO_MONTHLY) && Boolean(process.env.PADDLE_PRICE_PRO_YEARLY)
-  && Boolean(process.env.PADDLE_PRICE_TEAM_MONTHLY) && Boolean(process.env.PADDLE_PRICE_TEAM_YEARLY);
 const PORT = Number(process.env.PORT ?? 3000);
 
 const COOKIE_ACCESS = "du_access";
@@ -1024,80 +1011,9 @@ app.post("/api/account/teams/:id/owner", async (req, res) => {
   } catch (error) { sendError(res, error, "Ownership transfer failed."); }
 });
 
-/* p21: Paddle checkout configuration for the signed-in user. */
-app.get("/api/account/billing/config", async (req, res) => {
-  try {
-    if (!PADDLE_BILLING_CONFIGURED) return res.json({ configured: false });
-    res.json({
-      configured: true,
-      environment: PADDLE_ENV,
-      clientToken: PADDLE_CLIENT_TOKEN,
-      prices: {
-        proMonthly: process.env.PADDLE_PRICE_PRO_MONTHLY,
-        proYearly: process.env.PADDLE_PRICE_PRO_YEARLY,
-        teamMonthly: process.env.PADDLE_PRICE_TEAM_MONTHLY,
-        teamYearly: process.env.PADDLE_PRICE_TEAM_YEARLY,
-      },
-    });
-  } catch (error) { sendError(res, error, "Billing configuration unavailable."); }
-});
-
-/* p21: Paddle webhook — public, raw-body, HMAC-SHA256 verified, idempotent by event id. */
-app.post("/api/billing/paddle/webhook", express.raw({ type: "application/json", limit: "1mb" }), async (req, res) => {
-  try {
-    if (!PADDLE_WEBHOOK_SECRET) return res.status(503).json({ error: "Billing is not configured." });
-    if (!verifyPaddleSignature({ header: req.headers["paddle-signature"], body: req.body, secret: PADDLE_WEBHOOK_SECRET })) {
-      return res.status(401).json({ error: "Invalid or stale signature." });
-    }
-    const raw = req.body.toString("utf8");
-    const event = JSON.parse(raw);
-    if (!event?.event_id || typeof event.event_type !== "string") return res.status(400).json({ error: "Malformed event." });
-    const { error: dupError } = await service.from("paddle_webhook_events").insert({
-      event_id: event.event_id, event_type: event.event_type, occurred_at: event.occurred_at ?? null,
-      payload: { status: event?.data?.status ?? null, sub: event?.data?.id ?? null },
-    });
-    if (dupError) {
-      if (dupError.code === "23505") return res.json({ ok: true, duplicate: true });
-      console.error("[DevUtils] paddle dedupe write failed:", dupError.message);
-      return res.status(500).json({ error: "Webhook storage failed." });
-    }
-    const data = event.data ?? {};
-    const userId = typeof data.custom_data?.user_id === "string" ? data.custom_data.user_id : null;
-    if (!userId) { console.log(`[DevUtils] paddle ${event.event_type}: no user_id in custom_data, ignored.`); return res.json({ ok: true, ignored: "no user_id" }); }
-    if (event.event_type.startsWith("subscription.")) {
-      const priceId = data.items?.[0]?.price?.id ?? null;
-      const planFromPrice = priceId ? PADDLE_PRICES[priceId] ?? null : null;
-      const rawStatus = String(data.status ?? "").replace(/-/g, "_");
-      const status = ["trialing", "active", "past_due", "canceled"].includes(rawStatus) ? rawStatus : "active";
-      const planId = status === "canceled" || event.event_type === "subscription.canceled" ? "free" : planFromPrice;
-      if (planId) {
-        const before = await service.from("profiles").select("plan_id").eq("user_id", userId).maybeSingle();
-        const upd = await service.from("profiles").update({ plan_id: planId }).eq("user_id", userId).select("user_id");
-        if (upd.error) { console.error("[DevUtils] paddle profile update failed:", upd.error.message); return res.status(500).json({ error: "Plan update failed." }); }
-        if (!upd.data?.length) { console.error(`[DevUtils] paddle profile update matched 0 rows (user ${userId.slice(0, 8)}…).`); return res.status(500).json({ error: "Plan update failed." }); }
-        /* p21.3: keep app_metadata in sync (the admin plan route does this; the UI reads plan from session metadata). */
-        const meta = await service.auth.admin.updateUserById(userId, { app_metadata: { plan_id: planId } });
-        if (meta.error) console.error("[DevUtils] paddle plan metadata update failed:", meta.error.message);
-        const subRow = { provider: "paddle", provider_customer_id: data.customer_id ?? null, provider_subscription_id: data.id ?? null, plan_id: planId, status, current_period_end: data.current_billing_period?.ends_at ?? null, updated_at: new Date().toISOString() };
-        const existingRes = await service.from("subscriptions").select("id").eq("user_id", userId).maybeSingle();
-        let subWrite = existingRes.data
-          ? await service.from("subscriptions").update(subRow).eq("user_id", userId)
-          : await service.from("subscriptions").insert({ ...subRow, id: randomUUID(), user_id: userId, created_at: new Date().toISOString() });
-        if (subWrite.error?.code === "23505") // lost insert race with a concurrent webhook event
-          subWrite = await service.from("subscriptions").update(subRow).eq("user_id", userId);
-        if (subWrite.error) console.error("[DevUtils] paddle subscription row write failed:", subWrite.error.message);
-        if (before.data?.plan_id !== planId) {
-          const led = await service.from("billing_events").insert({ user_id: userId, kind: "plan_change", old_plan_id: before.data?.plan_id ?? null, new_plan_id: planId, source: "paddle", note: `Paddle subscription ${status} (${planId}).`, recorded_by: userId });
-          if (led.error) console.error("[DevUtils] paddle ledger write failed:", led.error.message);
-        } else {
-          console.log(`[DevUtils] paddle ${event.event_type}: plan already ${planId}, ledger row skipped.`);
-        }
-        console.log(`[DevUtils] paddle ${event.event_type}: user ${userId.slice(0, 8)}… -> ${planId} (${status})`);
-      }
-    }
-    res.json({ ok: true });
-  } catch (error) { console.error("[DevUtils] paddle webhook error:", error instanceof Error ? error.message : String(error)); res.status(500).json({ error: "Webhook processing failed." }); }
-});
+/* Payment checkout and webhook processing are quarantined until the trusted
+ * account mapping, event handling and recovery paths have passed sandbox tests. */
+mountBillingUnavailable(app);
 
 /* p18: provider-independent billing summary + plan history. */
 app.get("/api/account/billing", async (req, res) => {

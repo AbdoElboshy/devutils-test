@@ -6,6 +6,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const kinds = new Set(["tool", "toolkit", "workflow", "integration"]);
 function validateUser(userId) {
   if (typeof userId !== "string" || !uuid.test(userId)) throw new TypeError("Invalid authenticated user ID.");
+  return userId.toLowerCase();
 }
 function validateFavorite(kind, targetId) {
   if (!kinds.has(kind) || typeof targetId !== "string" || Array.from(targetId).length < 1 || Array.from(targetId).length > 200) throw new TypeError("Invalid favorite.");
@@ -15,7 +16,7 @@ function validateFavorite(kind, targetId) {
 export function createMySqlFavoritesRepository(pool) {
   return {
     async list(userId) {
-      validateUser(userId);
+      userId = validateUser(userId);
       const [rows] = await pool.execute(
         "SELECT id, kind, target_id, created_at FROM favorites WHERE user_id = ? ORDER BY created_at DESC, id DESC",
         [userId],
@@ -23,7 +24,7 @@ export function createMySqlFavoritesRepository(pool) {
       return rows;
     },
     async toggle(userId, kind, targetId) {
-      validateUser(userId);
+      userId = validateUser(userId);
       validateFavorite(kind, targetId);
       const connection = await pool.getConnection();
       let inTransaction = false;

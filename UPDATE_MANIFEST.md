@@ -138,3 +138,24 @@ provider-side and database state are not backed up or restored by that revert.
 - `package.json`, `package-lock.json`: mysql2 test dependency and test command.
 - `docs/AWS_MYSQL_BILLING_PLAN.md`: test scope and limitations.
 - No real MySQL execution in this workspace; CI success remains unverified.
+
+## MySQL connection safety groundwork (not deployed)
+
+- `server/mysql/connection-config.mjs`, `scripts/test-mysql-config.mjs`: CA-backed
+  TLS and hostname-verification options and unit tests; no connection is made.
+- `server/mysql/favorites.mjs`, `scripts/test-mysql-favorites.mjs`,
+  `scripts/test-mysql-integration.mjs`: canonicalize UUID case and regressions.
+- `package.json`, `.github/workflows/ci.yml`, `docs/AWS_MYSQL_BILLING_PLAN.md`:
+  test command, CI and status. No schema/data change; not wired to live routes.
+
+## Billing launch safety candidate (not deployed)
+
+- `server/billing-unavailable.mjs`, `server/index.mjs`: quarantine online checkout
+  and return 503 for Paddle webhooks without acknowledging or mutating data.
+  This intentionally disables existing checkout/webhook processing in this build;
+  check for real provider activity and reconcile before deployment. Removing it
+  would restore known-unsafe legacy processing, not fix billing.
+- `src/pages/account.tsx`: accurately reports online checkout unavailable.
+- `scripts/test-billing-unavailable.mjs`, `package.json`, `.github/workflows/ci.yml`:
+  isolated HTTP regression and CI. `docs/LAUNCH_READINESS.md`: scope/gates.
+- Local checks pass; no production release, provider E2E or database migration.

@@ -20,7 +20,7 @@ const repo = createMySqlFavoritesRepository(pool);
 assert.deepEqual(await repo.list(userA), [{ id: "one" }]);
 assert.match(calls[0][0], /WHERE user_id = \?/);
 assert.deepEqual(calls[0][1], [userA]);
-await repo.list(userB);
+await repo.list(userB.toUpperCase());
 assert.deepEqual(calls[1][1], [userB]);
 calls = [];
 await repo.toggle(userA, "tool", "json-formatter");
