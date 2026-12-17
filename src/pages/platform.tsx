@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Activity, BarChart3, Cloud, DatabaseZap, ServerCog, Ship } from "lucide-react";
 import { INTEGRATIONS } from "../data/integrations";
 import { TOOL_MAP } from "../lib/registry";
-import { platform, PLANS, type IntegrationConnection } from "../platform";
+import { platform, type IntegrationConnection } from "../platform";
 import { useAuth } from "../platform/auth-context";
 import { Btn, Panel } from "../components/ui";
 
@@ -32,6 +32,5 @@ export function ApiPlatformPage({ onNav }: { onNav: (route: string) => void }) {
 }
 
 export function PricingPage() {
-  const plans = [PLANS.free, PLANS.pro, PLANS.team, PLANS.enterprise];
-  return <div className="mx-auto w-full max-w-5xl px-4 pb-20 pt-9 sm:px-6"><p className="text-[12px] font-bold uppercase tracking-wide text-emerald-600">Plans</p><h1 className="mt-2 text-3xl font-extrabold tracking-tight">Capabilities, not arbitrary lockouts</h1><p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-zinc-500">Core local tools remain useful without an account. Pricing and checkout are intentionally absent until a billing provider and real prices are configured.</p><div className="mt-6 grid gap-3 md:grid-cols-2">{plans.map((plan) => <Panel key={plan.id} className="p-5"><div className="flex items-center justify-between"><h2 className="text-[17px] font-extrabold">{plan.name}</h2><span className="rounded bg-zinc-100 px-2 py-1 text-[11px] text-zinc-500 dark:bg-zinc-800">No price configured</span></div><div className="mt-3 flex flex-wrap gap-1.5">{plan.features.map((feature) => <span key={feature} className="rounded-md bg-emerald-50 px-2 py-1 text-[11px] text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">{feature.replace(/_/g, " ")}</span>)}</div></Panel>)}</div></div>;
+  return <div className="mx-auto w-full max-w-5xl px-4 pb-20 pt-9 sm:px-6"><h1 className="text-3xl font-extrabold tracking-tight">DevUtils availability</h1><p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-zinc-500">Paid plans and online checkout are not available.</p></div>;
 }

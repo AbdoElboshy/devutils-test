@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   Search, ArrowRight, Star, Clock, ShieldCheck, Zap, Heart, Code2, Container,
   TerminalSquare, Network, Lock, Binary, Database, Type, CalendarClock, Sparkles,
@@ -34,6 +34,7 @@ import { CloudStandaloneTool } from "./tools/tool-cloud";
 import { AuthPage } from "./pages/auth";
 import { AccountPage } from "./pages/account";
 import { classifyRoute } from "./lib/routes";
+import { AuroraHome } from "./components/aurora-home";
 
 /* ---------- route aliases (clean URLs) ---------- */
 const ALIASES: Record<string, string> = {
@@ -210,7 +211,7 @@ export default function App() {
   }, [navigate]);
 
   return (
-    <div className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div className="du-app min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
       <Header route={route} onNav={navigate} onOpenSearch={() => setPalette(true)} />
       <main>
         <RouteView route={route} onNav={navigate} onSearch={() => setPalette(true)} />
@@ -223,11 +224,13 @@ export default function App() {
 
 /* ================= router ================= */
 
+const subscribeTheme = (cb: () => void) => { window.addEventListener("du:site-theme-change", cb); return () => window.removeEventListener("du:site-theme-change", cb); };
 function RouteView({ route, onNav, onSearch }: { route: string; onNav: (p: string) => void; onSearch: () => void }) {
+  const theme = useSyncExternalStore(subscribeTheme, () => document.documentElement.dataset.siteTheme ?? "original", () => "original");
   const c = classifyRoute(route);
   switch (c.kind) {
     case "tool": return <ToolView id={c.id} />;
-    case "home": return <Home onNav={onNav} onSearch={onSearch} />;
+    case "home": return theme === "aurora" ? <AuroraHome onNav={onNav} onSearch={onSearch} /> : <Home onNav={onNav} onSearch={onSearch} />;
     case "tools": return <AllTools onNav={onNav} />;
     case "workflows": return <WorkflowsPage onNav={onNav} />;
     case "api_testing": return <ApiTestingPage onNav={onNav} />;
@@ -310,7 +313,7 @@ export function ToolCard({ tool, onNav }: { tool: Tool; onNav: (p: string) => vo
   const { has, toggle } = useFavorites();
   const { has: hasPin, toggle: togglePin } = usePinned();
   return (
-    <div className="group relative flex flex-col rounded-xl border border-zinc-200 bg-white p-4 transition hover:border-emerald-500/60 hover:shadow-[0_4px_16px_rgba(0,0,0,0.06)] dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-emerald-600/60">
+    <div className="du-tool-card group relative flex flex-col rounded-xl border border-zinc-200 bg-white p-4 transition hover:border-emerald-500/60 hover:shadow-[0_4px_16px_rgba(0,0,0,0.06)] dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-emerald-600/60">
       <div className="flex items-start gap-3">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-zinc-900 text-lime-400 dark:bg-zinc-800 dark:text-lime-300">
           <Icon size={17} />
@@ -321,12 +324,12 @@ export function ToolCard({ tool, onNav }: { tool: Tool; onNav: (p: string) => vo
           </button>
           <p className="mt-1 line-clamp-2 text-[12.5px] leading-relaxed text-zinc-500 dark:text-zinc-400">{tool.description}</p>
         </div>
-        <button type="button" onClick={() => toggle(tool.id)} aria-label="Favorite" aria-pressed={has(tool.id)}
-          className={cn("rounded-md p-1", has(tool.id) ? "text-amber-400" : "text-zinc-300 opacity-0 hover:text-zinc-500 group-hover:opacity-100 dark:text-zinc-600")}>
+        <button type="button" onClick={() => toggle(tool.id)} aria-label={`Favorite ${tool.name}`} aria-pressed={has(tool.id)}
+          className={cn("rounded-md p-1", has(tool.id) ? "text-amber-400" : "text-zinc-300 opacity-0 max-sm:opacity-100 focus-visible:opacity-100 hover:text-zinc-500 group-hover:opacity-100 dark:text-zinc-600")}>
           <Star size={15} fill={has(tool.id) ? "currentColor" : "none"} />
         </button>
-        <button type="button" onClick={() => togglePin(tool.id)} aria-label="Pin tool" aria-pressed={hasPin(tool.id)}
-          className={cn("rounded-md p-1", hasPin(tool.id) ? "text-emerald-500" : "text-zinc-300 opacity-0 hover:text-zinc-500 group-hover:opacity-100 dark:text-zinc-600")}>
+        <button type="button" onClick={() => togglePin(tool.id)} aria-label={`Pin ${tool.name}`} aria-pressed={hasPin(tool.id)}
+          className={cn("rounded-md p-1", hasPin(tool.id) ? "text-emerald-500" : "text-zinc-300 opacity-0 max-sm:opacity-100 focus-visible:opacity-100 hover:text-zinc-500 group-hover:opacity-100 dark:text-zinc-600")}>
           <Pin size={15} fill={hasPin(tool.id) ? "currentColor" : "none"} />
         </button>
       </div>
@@ -679,7 +682,7 @@ function About() {
       <div className="mt-6 space-y-4">
         {[
           ["What it is", "One fast place to solve tiny technical problems: format JSON, decode a JWT, compute a subnet, build a Dockerfile, explain CrashLoopBackOff — then copy the answer and leave. Tools are integrated workbenches (JSON Toolkit, Docker Toolkit…), not hundreds of thin pages."],
-          ["Privacy philosophy", "Client-side whenever possible. JSON, JWT, Base64, hashes, passwords, .env files, certificates, regex and text never leave your browser. DevUtils stores only your theme, favorite/recent IDs, workflow step definitions and safe preset configuration in localStorage. Workflow inputs and tool contents are never persisted. Network tools are labeled clearly."],
+          ["Privacy philosophy", "Many tools process data in your browser. Network tools and API requests can send data to a server or external service. Account features can store profile details, favorites, workflow definitions and other account data. Avoid entering secrets unless you understand where the data will be processed."],
           ["Accounts stay optional", "Public tools process input in-page without signing in. When the account backend is enabled, accounts sync IDs, workflow definitions and safe configuration only; sensitive tool input is never uploaded by default."],
           ["Why it exists", "Senior engineers keep the same 30 commands in shell history and the same 10 tabs pinned. DevUtils turns that scattered knowledge into instant, correct, copy-pasteable output — with errors that explain themselves (line, column, reason, fix) instead of “Invalid input”."],
           ["Honest limits", "DevUtils decodes JWTs but does not verify signatures. It parses certificates but does not validate TLS chains. It explains errors deterministically but does not pretend to be AI. Where a tool needs network, it says so."],
