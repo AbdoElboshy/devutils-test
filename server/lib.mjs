@@ -274,6 +274,18 @@ export function mergeToolRegistry(baseTools, toolOverrides = [], categoryOverrid
   return { tools: visible, allTools: merged, categories: catById };
 }
 
+/** Prepare a candidate override and check published routes without mutating storage.
+ * Preserves fields not present in a partial update. Database uniqueness remains
+ * authoritative; cross-request route validation is not transactional.
+ */
+export function prepareToolOverride(baseTools, toolOverrides, categoryOverrides, row) {
+  const previous = toolOverrides.find((entry) => entry.id === row.id);
+  const candidate = { ...previous, ...row };
+  const proposed = [...toolOverrides.filter((entry) => entry.id !== row.id), candidate];
+  const merged = mergeToolRegistry(baseTools, proposed, categoryOverrides, { includeUnpublished: true });
+  return { candidate, broken: findBrokenTools(merged.allTools, baseTools.map((tool) => tool.id)) };
+}
+
 /** Validates an imported registry bundle before any write is attempted. */
 export function validateRegistryImport(payload, baseTools, baseCategories = []) {
   const errors = [];

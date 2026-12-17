@@ -1,5 +1,55 @@
 # Update Manifest — corrected release candidate
 
+## Tool safety and accessibility — 2026-12-02
+
+- Modified: `server/lib.mjs`, `server/index.mjs`, `scripts/test-server.mjs`, `src/App.tsx`, `src/components/chrome.tsx`, `src/index.css`, `CHANGELOG.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, `docs/IMPLEMENTATION_REPORT.md`. No additions, deletions, migrations, environment or dependency changes. Server tests 241, verification 392, theme/favorites tests, TypeScript, build and npm audit passed. Concurrent updates and live Supabase/browser tests remain outstanding.
+
+
+## Aurora navy refinement — 2026-12-02
+
+- Modified: `src/index.css`, `src/pages/admin.tsx`, `docs/SITE_THEME.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, `CHANGELOG.md`. Added/deleted: none. No database, API, environment or dependency changes. Automated checks passed; staging visual review remains outstanding.
+
+
+## Emerald dark mode — 2026-12-02
+
+- Modified: `src/index.css`, `src/pages/admin.tsx`, `docs/SITE_THEME.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, `CHANGELOG.md`. Added/deleted files: none. No database, API, environment or dependency changes. Automated checks passed; staging browser review remains outstanding.
+
+
+## Graphite dark mode — 2026-12-02
+
+- Modified: `src/index.css`, `src/components/aurora-home.tsx`, `scripts/verify.ts`, `docs/SITE_THEME.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, `CHANGELOG.md`. Added/deleted files: none. No database, API, environment, or dependency changes. Automated checks passed; staging visual review is outstanding.
+
+
+## Aurora dark refinement — 2026-12-02
+
+- Modified: `src/index.css`, `CHANGELOG.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`. No added or deleted files, database, API, environment or dependency changes. Automated checks passed; staging browser review remains required.
+
+
+## Aurora Ocean refinements — 2026-12-02
+
+- Modified: `src/components/chrome.tsx`, `src/index.css`, `src/pages/admin.tsx`, `docs/SITE_THEME.md`, `CHANGELOG.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`. Added/deleted files: none. No database, API, environment or dependency changes. Automated checks pass; staging browser validation remains required.
+
+
+## Aurora visual redesign — 2026-12-02
+
+- Added: `src/components/aurora-home.tsx`. Modified: `src/App.tsx`, `src/components/chrome.tsx`, `src/components/ui.tsx`, `src/index.css`, `src/pages/admin.tsx`, `src/platform/site-theme.ts`, `docs/SITE_THEME.md`, `CHANGELOG.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`. Deleted: none. No database, API, environment, or dependency changes. Automated checks pass; visual and staging validation are outstanding.
+
+
+## Appearance patch — 2026-12-02
+
+- Added: `server/site-theme.mjs`, `src/platform/site-theme.ts`, `scripts/test-site-theme.mjs`, `docs/SITE_THEME.md`.
+- Modified: `server/index.mjs`, `src/index.css`, `src/lib/routes.ts`, `src/main.tsx`, `src/pages/admin.tsx`, `package.json`, `.github/workflows/ci.yml`, `CHANGELOG.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`. Previous Markdown fix also modifies `src/lib/phase7-engine.ts` and `scripts/verify.ts`. Deleted: none.
+- New same-origin endpoints: `GET /api/site-theme`, `GET` and `PUT /api/admin/site-theme` (admin required). New optional environment variable: `DEVUTILS_THEME_FILE`; unset disables publishing. No database or dependency changes.
+- Automated checks pass; staging, browser, and live Supabase checks remain outstanding. Theme publications are not currently recorded in Supabase audit logs.
+
+
+## Local security patch — 2026-12-02
+
+- Modified: `src/lib/phase7-engine.ts`, `scripts/verify.ts`, `.github/workflows/ci.yml`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, `CHANGELOG.md`.
+- Added/deleted files: none. Database migrations, API contracts, environment and dependencies: unchanged.
+- Local verification passed: 391 verification checks, 237 server checks, favorites regression, TypeScript and production build. No live Supabase or deployment validation was performed.
+
+
 Date: 2026-10-20
 Status: awaiting dependency installation, full test/build verification, and staging review. Not deployed.
 
@@ -50,3 +100,71 @@ Status: awaiting dependency installation, full test/build verification, and stag
 
 ## Deployment status
 - No production files or live database were changed by this work.
+
+## Current validation and dependency update — 2026-12-02
+
+- Updated `.env.example`, `README.md`, `docs/GIT_AND_ROLLBACK.md`, `docs/IMPLEMENTATION_REPORT.md`, `package.json`, `package-lock.json`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, and `CHANGELOG.md`; added `INSTALL.md` and `DEPLOYMENT.md`.
+- Vite 7.3.8 and refreshed transitive dependencies resolve the advisories observed locally; `npm ci`, `npm audit`, theme/server/favorites/verification tests, TypeScript, and build passed. Stage the updated lockfile before production.
+- See the complete cumulative file manifest in `CHANGELOG.md`. No migrations; optional per-instance theme file remains required for publishing. No direct production comparison or deployment was performed.
+
+## Local billing signature slice (not deployed)
+
+- `server/paddle-signature.mjs`: raw-body Paddle signature verification helper.
+- `server/index.mjs`: webhook uses the helper; no entitlement logic changed.
+- `scripts/test-paddle-signature.mjs`, `package.json`, `.github/workflows/ci.yml`: regression tests and CI.
+- `docs/AWS_MYSQL_BILLING_PLAN.md`: migration and billing plan, known blockers.
+- `docs/PRODUCT_AUDIT_2026-12-02.md`, `docs/PRODUCT_ROADMAP_2026-12-02.md`, `docs/research/2026-12-02.md`: audit, roadmap and research baseline.
+
+This is not a complete payment integration or MySQL migration. No SQL migration,
+configuration change, database copy, deployment, or live provider test was made.
+Rollback of the code slice requires reverting these code/test changes as a unit;
+provider-side and database state are not backed up or restored by that revert.
+
+## Local MySQL favorites foundation (not wired or deployed)
+
+- `server/mysql/migrations/001_favorites.sql`: candidate test-only MySQL schema.
+- `server/mysql/favorites.mjs`: injected-pool, user-scoped repository.
+- `scripts/test-mysql-favorites.mjs`, `package.json`, `.github/workflows/ci.yml`:
+  fake-pool contract checks. This does not verify a real MySQL server, SQL dialect,
+  collation, isolation, actual concurrency, TLS, time-zone handling, account
+  deletion or HTTP authentication. No application endpoint uses this adapter.
+  Rollback is removal of these files; no database changes have been applied.
+
+## MySQL real-engine integration test preparation (not deployed)
+
+- `scripts/test-mysql-integration.mjs`: integration tests requiring an empty,
+  explicitly opted-in disposable `devutils_ci_favorites` database.
+- `.github/workflows/ci.yml`: isolated MySQL 8.4 service job.
+- `package.json`, `package-lock.json`: mysql2 test dependency and test command.
+- `docs/AWS_MYSQL_BILLING_PLAN.md`: test scope and limitations.
+- No real MySQL execution in this workspace; CI success remains unverified.
+
+## MySQL connection safety groundwork (not deployed)
+
+- `server/mysql/connection-config.mjs`, `scripts/test-mysql-config.mjs`: CA-backed
+  TLS and hostname-verification options and unit tests; no connection is made.
+- `server/mysql/favorites.mjs`, `scripts/test-mysql-favorites.mjs`,
+  `scripts/test-mysql-integration.mjs`: canonicalize UUID case and regressions.
+- `package.json`, `.github/workflows/ci.yml`, `docs/AWS_MYSQL_BILLING_PLAN.md`:
+  test command, CI and status. No schema/data change; not wired to live routes.
+
+## Billing launch safety candidate (not deployed)
+
+- `server/billing-unavailable.mjs`, `server/index.mjs`: quarantine online checkout
+  and return 503 for Paddle webhooks without acknowledging or mutating data.
+  This intentionally disables existing checkout/webhook processing in this build;
+  check for real provider activity and reconcile before deployment. Removing it
+  would restore known-unsafe legacy processing, not fix billing.
+- `src/pages/account.tsx`: accurately reports online checkout unavailable.
+- `scripts/test-billing-unavailable.mjs`, `package.json`, `.github/workflows/ci.yml`:
+  isolated HTTP regression and CI. `docs/LAUNCH_READINESS.md`: scope/gates.
+- Local checks pass; no production release, provider E2E or database migration.
+
+## Consolidated prelaunch database security candidate
+
+- `docs/security/prelaunch-hardening.sql`: atomic guarded ACL and collection RLS
+  hardening candidate, plus read-only verification. Not applied to Supabase.
+- `scripts/test-prelaunch-sql.mjs`: synthetic PGlite tests for ACL isolation,
+  cross-owner denial, idempotency and transactional rollback, not live Supabase.
+- `package.json`, `package-lock.json`, `.github/workflows/ci.yml`: dev-only PGlite
+  dependency and CI test. `docs/LAUNCH_READINESS.md`: limitations and gates.
