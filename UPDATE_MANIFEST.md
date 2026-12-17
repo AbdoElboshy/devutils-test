@@ -168,3 +168,18 @@ provider-side and database state are not backed up or restored by that revert.
   cross-owner denial, idempotency and transactional rollback, not live Supabase.
 - `package.json`, `package-lock.json`, `.github/workflows/ci.yml`: dev-only PGlite
   dependency and CI test. `docs/LAUNCH_READINESS.md`: limitations and gates.
+
+## Aurora-only appearance and first paint
+
+- `index.html`, `public/theme-init.js`: select Aurora in initial markup and apply
+  the saved light/dark/system preference before paint; same-origin script works
+  with the gateway CSP. Include the new file in the built `dist` deployment.
+- `src/App.tsx`, `src/main.tsx`, `src/platform/site-theme.ts`,
+  `src/components/chrome.tsx`, `src/pages/admin.tsx`: remove the old home/theme
+  selection and legacy preview, retain light/dark preference. Shared baseline CSS
+  remains because other pages and tools depend on it.
+- `server/site-theme.mjs`: legacy stored `original` is read as Aurora without
+  overwriting the file; attempts to publish the old theme are rejected.
+- `scripts/test-site-theme.mjs`: tests legacy settings and first-paint preferences.
+- Staging/browser verification is required before production; rollback needs the
+  previous application build, including its corresponding `dist` assets.

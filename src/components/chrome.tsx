@@ -12,7 +12,7 @@ export function Logo({ onNav }: { onNav: (p: string) => void }) {
   return (
     <button type="button" onClick={() => onNav("/")} className="flex items-center gap-2.5" aria-label="DevUtils home">
       <span className="du-logo-mark flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 font-mono text-[13px] font-bold text-lime-400 dark:bg-lime-400 dark:text-zinc-950">
-        <span className="du-logo-original">&gt;_</span><Code2 className="du-logo-aurora" size={19} aria-hidden="true" />
+        <Code2 className="du-logo-aurora" size={19} aria-hidden="true" />
       </span>
       <span className="text-[15px] font-extrabold tracking-tight text-zinc-900 dark:text-white">
         DEV<span className="text-emerald-600 dark:text-lime-400">UTILS</span>
@@ -132,7 +132,7 @@ export function Footer({ onNav }: { onNav: (p: string) => void }) {
       <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
           <div className="flex items-center gap-2">
-            <span className="du-logo-mark flex h-7 w-7 items-center justify-center rounded-md bg-zinc-900 font-mono text-[11px] font-bold text-lime-400 dark:bg-lime-400 dark:text-zinc-950"><span className="du-logo-original">&gt;_</span><Code2 className="du-logo-aurora" size={17} aria-hidden="true" /></span>
+            <span className="du-logo-mark flex h-7 w-7 items-center justify-center rounded-md bg-zinc-900 font-mono text-[11px] font-bold text-lime-400 dark:bg-lime-400 dark:text-zinc-950"><Code2 className="du-logo-aurora" size={17} aria-hidden="true" /></span>
             <span className="text-sm font-extrabold tracking-tight">DEVUTILS</span>
           </div>
           <p className="mt-3 max-w-xs text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">
