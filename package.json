@@ -16,7 +16,8 @@
     "test:mysql-favorites": "node scripts/test-mysql-favorites.mjs",
     "test:mysql-integration": "node scripts/test-mysql-integration.mjs",
     "test:mysql-config": "node scripts/test-mysql-config.mjs",
-    "test:billing-unavailable": "node scripts/test-billing-unavailable.mjs"
+    "test:billing-unavailable": "node scripts/test-billing-unavailable.mjs",
+    "test:prelaunch-sql": "node scripts/test-prelaunch-sql.mjs"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
@@ -37,6 +38,7 @@
     "ws": "^8.22.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@tailwindcss/vite": "4.1.17",
     "@types/node": "22.19.17",
     "@types/react": "19.2.7",

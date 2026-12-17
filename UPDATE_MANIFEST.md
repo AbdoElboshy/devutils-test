@@ -159,3 +159,12 @@ provider-side and database state are not backed up or restored by that revert.
 - `scripts/test-billing-unavailable.mjs`, `package.json`, `.github/workflows/ci.yml`:
   isolated HTTP regression and CI. `docs/LAUNCH_READINESS.md`: scope/gates.
 - Local checks pass; no production release, provider E2E or database migration.
+
+## Consolidated prelaunch database security candidate
+
+- `docs/security/prelaunch-hardening.sql`: atomic guarded ACL and collection RLS
+  hardening candidate, plus read-only verification. Not applied to Supabase.
+- `scripts/test-prelaunch-sql.mjs`: synthetic PGlite tests for ACL isolation,
+  cross-owner denial, idempotency and transactional rollback, not live Supabase.
+- `package.json`, `package-lock.json`, `.github/workflows/ci.yml`: dev-only PGlite
+  dependency and CI test. `docs/LAUNCH_READINESS.md`: limitations and gates.
