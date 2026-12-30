@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, "arena/abe03837-devutils-test"]
+    branches: [master, "arena/abe03837-devutils-test", "arena/f527fb4a-devutils-test"]
   pull_request:
     branches: [master]
 

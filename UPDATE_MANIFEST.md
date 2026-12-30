@@ -168,3 +168,33 @@ provider-side and database state are not backed up or restored by that revert.
   cross-owner denial, idempotency and transactional rollback, not live Supabase.
 - `package.json`, `package-lock.json`, `.github/workflows/ci.yml`: dev-only PGlite
   dependency and CI test. `docs/LAUNCH_READINESS.md`: limitations and gates.
+
+## Aurora-only appearance and first paint
+
+- `index.html`, `public/theme-init.js`: select Aurora in initial markup and apply
+  the saved light/dark/system preference before paint; same-origin script works
+  with the gateway CSP. Include the new file in the built `dist` deployment.
+- `src/App.tsx`, `src/main.tsx`, `src/platform/site-theme.ts`,
+  `src/components/chrome.tsx`, `src/pages/admin.tsx`: remove the old home/theme
+  selection and legacy preview, retain light/dark preference. Shared baseline CSS
+  remains because other pages and tools depend on it.
+- `server/site-theme.mjs`: legacy stored `original` is read as Aurora without
+  overwriting the file; attempts to publish the old theme are rejected.
+- `scripts/test-site-theme.mjs`: tests legacy settings and first-paint preferences.
+- Staging/browser verification is required before production; rollback needs the
+  previous application build, including its corresponding `dist` assets.
+
+## UI/UX first slice
+
+- `src/components/chrome.tsx`: dismiss account disclosure on outside pointer,
+  Escape (with focus return), route change and account change.
+- `src/pages/admin.tsx`: padded responsive Users filters, readable role label,
+  debounced search and stale-request protection.
+- `src/pages/account.tsx`: persistent collection form labels and distinct
+  loading/error/retry/empty states; no silent empty list on read errors.
+- `src/pages/workflows.tsx`: confirm saved workflow deletion and report errors.
+- `src/pages/api-testing.tsx`: warn that saved requests may contain secrets.
+- The base branch lacked the already deployed Aurora-only `57dbe7f` changes;
+  this slice includes those changes to avoid reverting production appearance.
+- `scripts/verify.ts`: check disclosure semantics rather than claiming ARIA menu behavior.
+- Browser, keyboard, mobile and real authenticated account checks remain required.

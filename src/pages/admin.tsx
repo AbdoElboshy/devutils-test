@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity, AlertTriangle, ArrowDownUp, Check, Download, Gauge, Layers, Lock,
   CreditCard, Flag, Pencil, RefreshCw, Search, ShieldCheck, SlidersHorizontal, Trash2, Upload, Users, X,
@@ -18,8 +18,6 @@ import { downloadFile } from "../lib/engine";
 import { Btn, ErrorCallout, Field, Panel, Select, Stat, TextInput, inputCls } from "../components/ui";
 import { AccountUnavailable } from "./auth";
 import { cn } from "../utils/cn";
-import { apiFetch } from "../platform/http";
-import { previewSiteTheme, setPublishedTheme, type SiteTheme } from "../platform/site-theme";
 
 /* p19 followup: Section is derived from the route classifier's whitelist (src/lib/routes.ts)
    so the nav list and the URL table can never drift apart again (PR #37's miss). */
@@ -814,6 +812,8 @@ function UsersManager() {
   const [me, setMe] = useState<{ role: string; userId: string } | null>(null);
   const [data, setData] = useState<AdminUsersPage | null>(null);
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const requestId = useRef(0);
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -826,16 +826,18 @@ function UsersManager() {
   const pageSize = 25;
 
   const load = useCallback(async () => {
+    const id = ++requestId.current;
     setLoading(true);
     setError("");
     try {
-      setData(await fetchAdminUsers({ query, status, page, pageSize }));
+      const result = await fetchAdminUsers({ query: debouncedQuery, status, page, pageSize });
+      if (id === requestId.current) setData(result);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "User listing failed.");
+      if (id === requestId.current) setError(cause instanceof Error ? cause.message : "User listing failed.");
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
-  }, [query, status, page]);
+  }, [debouncedQuery, status, page]);
 
   useEffect(() => {
     void (async () => {
@@ -848,7 +850,11 @@ function UsersManager() {
     })();
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query), 300);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  useEffect(() => { void load(); return () => { requestId.current++; }; }, [load]);
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / pageSize)) : 1;
   const isSuperAdmin = me?.role === "super_admin";
@@ -870,12 +876,12 @@ function UsersManager() {
 
   return (
     <div className="space-y-4">
-      <Panel className="space-y-3">
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="Search" className="min-w-[220px] flex-1">
+      <Panel className="min-w-0 space-y-3 p-4 sm:p-5">
+        <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-end">
+          <Field label="Search" className="min-w-0 flex-1">
             <TextInput value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder="email or user id" maxLength={100} />
           </Field>
-          <Field label="Status" className="w-36">
+          <Field label="Status" className="w-full sm:w-40">
             <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
               <option value="all">All</option>
               <option value="active">Active</option>
@@ -883,9 +889,9 @@ function UsersManager() {
             </Select>
           </Field>
         </div>
-        <p className="text-[12px] text-zinc-500" role="status">
-          {loading ? "Loading…" : data ? `${data.users.length} shown · ${data.total} matched · ${data.authTotal} registered${data.authTotal >= 500 ? " (listing capped at 500)" : ""}` : ""}
-          {me && <> · your role: <strong className="font-mono">{me.role}</strong></>}
+        <p className="break-words text-[12px] leading-relaxed text-zinc-500" role="status">
+          {loading || query !== debouncedQuery ? "Loading…" : data ? `${data.users.length} shown · ${data.total} matched · ${data.authTotal} registered${data.authTotal >= 500 ? " (listing capped at 500)" : ""}` : ""}
+          {me && <> · your role: <strong>{me.role === "super_admin" ? "Super administrator" : me.role === "admin" ? "Administrator" : me.role === "moderator" ? "Moderator" : me.role}</strong></>}
           {!isSuperAdmin && <> · role management requires super-administrator</>}
         </p>
       </Panel>
@@ -1121,32 +1127,9 @@ return (
 }
 
 function Appearance({ role }: { role: string }) {
-  const [published, setPublished] = useState<SiteTheme>("original");
-  const [choice, setChoice] = useState<SiteTheme>("aurora");
-  const [configured, setConfigured] = useState(false);
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (role === "moderator") return;
-    apiFetch<{theme: SiteTheme; configured: boolean}>("/api/admin/site-theme").then(data => { setPublished(data.theme); setConfigured(data.configured); }).catch(e => setMessage(e.message));
-  }, [role]);
   if (role === "moderator") return <Panel className="p-5">An administrator is required to manage site appearance.</Panel>;
-  async function publish() {
-    if (!window.confirm(`Publish the ${choice} theme to all visitors of this site instance?`)) return;
-    setBusy(true); setMessage("");
-    try {
-      await apiFetch("/api/admin/site-theme", { method: "PUT", body: JSON.stringify({ theme: choice }) });
-      setPublished(choice); setPublishedTheme(choice); previewSiteTheme(null);
-      setMessage("Published. Visitors will see the change within 30 seconds or on reload.");
-    } catch (e) { setMessage(e instanceof Error ? e.message : "Could not publish."); }
-    finally { setBusy(false); }
-  }
   return <Panel className="p-5 space-y-4">
-    <div><h2 className="text-lg font-bold">Site appearance</h2><p className="text-sm text-zinc-500">Preview privately in this browser tab. Publishing affects this server instance only; visitors retain their light or dark preference.</p></div>
-    <p className="text-sm">Published theme: <strong>{published === "aurora" ? "Aurora" : "Original"}</strong></p>
-    <Field label="Theme"><Select value={choice} onChange={e => setChoice(e.target.value as SiteTheme)}><option value="original">Original</option><option value="aurora">Aurora — ocean light / navy dark</option></Select></Field>
-    <div className="flex flex-wrap gap-2"><Btn onClick={() => { previewSiteTheme(choice); setMessage("Private preview enabled in this tab."); }}>Preview in this tab</Btn><Btn onClick={() => { previewSiteTheme(null); setMessage("Preview ended."); }}>End preview</Btn><Btn variant="primary" onClick={() => void publish()} disabled={!configured || busy}>{busy ? "Publishing…" : "Publish to this site"}</Btn></div>
-    {!configured && <p className="text-sm text-amber-700 dark:text-amber-300">Publishing is disabled until instance-local theme storage is configured on the server. Private preview still works.</p>}
-    {message && <p role="status" className="text-sm">{message}</p>}
+    <h2 className="text-lg font-bold">Site appearance</h2>
+    <p className="text-sm">Aurora is the site's only theme. Visitors can choose light, dark, or system appearance using the theme control.</p>
   </Panel>;
 }
