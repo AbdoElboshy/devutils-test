@@ -202,7 +202,49 @@ try {
     (platform.workflows as any).remove = originalRemove;
     window.confirm = originalConfirm;
   }
-  console.log("UI interactions passed: menus, dialogs, tabs, account loading, API-key feedback and deletion safeguards.");
+  cleanup();
+  const { WorkflowsPage } = await import("../src/pages/workflows");
+  const workflowSubscribe = platform.workflows.subscribe;
+  const workflowSave = platform.workflows.save;
+  const favoriteSubscribe = platform.favorites.subscribe;
+  const originalWorkflow = { id: "original", name: "Existing flow", description: "Keep me", steps: [{ id: "s1", operationId: "json.validate", label: "Validate" }], source: "custom", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", version: 1 };
+  const writes: any[] = [];
+  let failSave = false;
+  let finishSave: (() => void) | undefined;
+  try {
+    (platform.workflows as any).subscribe = (listener: (items: unknown[]) => void) => { listener([originalWorkflow]); return () => {}; };
+    (platform.favorites as any).subscribe = (listener: (items: unknown[]) => void) => { listener([]); return () => {}; };
+    (platform.workflows as any).save = async (item: unknown) => {
+      writes.push(item);
+      if (failSave) throw new Error("Storage unavailable");
+      await new Promise<void>(resolve => { finishSave = resolve; });
+      return item;
+    };
+    const page = render(<PlatformAuthProvider><WorkflowsPage onNav={() => {}} /></PlatformAuthProvider>);
+    fireEvent.click(await page.findByRole("button", { name: "Existing flow" }));
+    fireEvent.click(page.getByRole("button", { name: "New" }));
+    fireEvent.change(page.getByLabelText("Workflow name"), { target: { value: "Brand new flow" } });
+    fireEvent.click(page.getByRole("button", { name: "Save workflow" }));
+    assert.equal(writes.length, 1);
+    assert.notEqual(writes[0].id, originalWorkflow.id);
+    assert.equal(writes[0].name, "Brand new flow");
+    assert.equal((page.getByRole("button", { name: "Saving…" }) as HTMLButtonElement).disabled, true);
+    await act(async () => finishSave!());
+    fireEvent.click(page.getByRole("button", { name: "Existing flow" }));
+    fireEvent.click(page.getByRole("button", { name: "Edit" }));
+    fireEvent.change(page.getByLabelText("Workflow name"), { target: { value: "Edited flow" } });
+    failSave = true;
+    fireEvent.click(page.getByRole("button", { name: "Save workflow" }));
+    await page.findByText("Storage unavailable");
+    assert.equal(writes[1].id, originalWorkflow.id);
+    assert.equal((page.getByLabelText("Workflow name") as HTMLInputElement).value, "Edited flow");
+  } finally {
+    (platform.workflows as any).subscribe = workflowSubscribe;
+    (platform.workflows as any).save = workflowSave;
+    (platform.favorites as any).subscribe = favoriteSubscribe;
+    cleanup();
+  }
+  console.log("UI interactions passed: menus, dialogs, tabs, account loading, API-key feedback, workflows and deletion safeguards.");
 } finally {
   (platform.auth as any).subscribe = subscribe;
   cleanup();

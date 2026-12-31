@@ -1,6 +1,14 @@
 # Update Manifest — corrected release candidate
 
 
+## Workflow draft safety and privacy — 2026-12-02
+
+- Modified: `src/pages/workflows.tsx`, `src/lib/workflow-history.ts`, `scripts/test-ui-interactions.tsx`, `scripts/verify.ts`, `UPDATE_MANIFEST.md`. No added/deleted files, dependency, database or API changes.
+- Creating a new workflow while a saved workflow is selected now creates a distinct ID instead of overwriting the selected workflow. Edit-save failures retain the draft; duplicate saves are blocked while pending. Workflow action failures are shown rather than silently rejected; editor controls have accessible names.
+- Corrected storage disclosure: signed-in workflows can sync to the account; local version snapshots include configuration. New run-history entries no longer persist exception messages, which can contain input. Existing browser history is not deleted or rewritten; the UI warns that older entries may contain details and offers its existing per-workflow Clear control.
+- Regression tests use mocked repositories and browser fixtures, not production accounts. Real account synchronization, live authorization, screen-reader behavior, and a complete frontend audit remain outstanding. Not deployed.
+
+
 ## Mobile users and browser accessibility — 2026-12-02
 
 - Modified: `src/pages/admin.tsx`, `src/pages/account.tsx`, `src/components/chrome.tsx`, `src/components/presets.tsx`, `src/components/ui.tsx`, `scripts/test-ui-interactions.tsx`, `package.json`, `package-lock.json`, `UPDATE_MANIFEST.md`. Added: `scripts/test-browser-ui.mjs`. No deletions, database, API or runtime environment changes; Playwright Core and axe-core are development dependencies.

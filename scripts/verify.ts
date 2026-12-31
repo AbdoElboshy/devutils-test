@@ -607,13 +607,13 @@ eq("AWS search", searchTools("aws arn", 20).some((hit) => hit.tool.id === "aws-a
     output: "final-secret-payload",
   } as unknown as WorkflowRun;
   recordRun({ workflowId: "wf-h", workflowName: "History test", run });
-  recordRun({ workflowId: "wf-h", workflowName: "History test", failure: "Step 2 exploded" });
+  recordRun({ workflowId: "wf-h", workflowName: "History test", failure: "secret-input-value" });
   const logs = listRuns("wf-h");
   eq("p8b3: failure recorded newest-first", [logs.length, logs[0]!.success, logs[1]!.success], [2, false, true]);
   eq("p8b3: step labels and durations kept", logs[1]!.steps.map((entry) => entry.label), ["Validate", "Format"]);
   eq("p8b3: total duration summed", logs[1]!.durationMs, 12);
   eq("p8b3: no output payload persisted", JSON.stringify(logs).includes("secret"), false);
-  eq("p8b3: failure message persisted", logs[0]!.failure ?? "", "Step 2 exploded");
+  eq("p8b3: failure message not persisted", logs[0]!.failure ?? "", "");
   recordRun({ workflowId: "wf-other", workflowName: "Other", failure: "x" });
   eq("p8b3: per-workflow filter", listRuns("wf-h").length, 2);
   for (let i = 0; i < 60; i++) recordRun({ workflowId: "wf-cap", workflowName: "Cap", failure: "x" });
