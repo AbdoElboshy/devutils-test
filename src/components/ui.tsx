@@ -10,17 +10,36 @@ import { cn } from "../utils/cn";
 
 /* ---------- hooks ---------- */
 
+export function setThemePreference(value: "light" | "dark" | "system") {
+  try { localStorage.setItem("du:theme", JSON.stringify(value)); } catch { /* storage unavailable */ }
+  window.dispatchEvent(new CustomEvent("du:theme-preference", { detail: value }));
+}
+
 export function usePreferenceStorage<T>(key: "du:theme", initial: T): [T, (v: T | ((p: T) => T)) => void] {
-  const [val, setVal] = useState<T>(() => {
+  const read = useCallback((): T => {
     try { const raw = localStorage.getItem(key); return raw !== null ? JSON.parse(raw) as T : initial; } catch { return initial; }
-  });
+  }, [key, initial]);
+  const [val, setVal] = useState<T>(read);
+  const current = useRef(val);
+  useEffect(() => { current.current = val; }, [val]);
+  useEffect(() => {
+    const sameTab = (event: Event) => {
+      const next = (event as CustomEvent<T>).detail;
+      current.current = next; setVal(next);
+    };
+    const otherTab = (event: StorageEvent) => {
+      if (event.key === key || event.key === null) { const next = read(); current.current = next; setVal(next); }
+    };
+    window.addEventListener("du:theme-preference", sameTab);
+    window.addEventListener("storage", otherTab);
+    return () => { window.removeEventListener("du:theme-preference", sameTab); window.removeEventListener("storage", otherTab); };
+  }, [key, read]);
   const set = useCallback((v: T | ((p: T) => T)) => {
-    setVal((prev) => {
-      const next = typeof v === "function" ? (v as (p: T) => T)(prev) : v;
-      try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* noop */ }
-      return next;
-    });
-  }, [key]);
+    const next = typeof v === "function" ? (v as (p: T) => T)(current.current) : v;
+    current.current = next;
+    setVal(next);
+    setThemePreference(next as "light" | "dark" | "system");
+  }, []);
   return [val, set];
 }
 
@@ -69,6 +88,40 @@ export function useCopy(timeout = 1600): [boolean, (t: string) => void] {
   }, [timeout]);
   useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
   return [ok, copy];
+}
+
+// Manage focus for a modal without replacing the browser's normal Tab behavior.
+export function useModalFocus(open: boolean, onClose: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const container = ref.current;
+    if (!container) return;
+    const focusable = () => Array.from(container.querySelectorAll<HTMLElement>(
+      'button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([type="hidden"]):not([tabindex="-1"]), select:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"]), a[href]:not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])'
+    )).filter(element => !element.closest('[hidden], [aria-hidden="true"]') && window.getComputedStyle(element).display !== "none" && window.getComputedStyle(element).visibility !== "hidden");
+    (container.querySelector<HTMLElement>('[data-dialog-initial]') ?? focusable()[0] ?? container).focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeRef.current(); return; }
+      if (event.key !== "Tab") return;
+      const elements = focusable();
+      if (!elements.length) { event.preventDefault(); container.focus(); return; }
+      const first = elements[0], last = elements[elements.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !container.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && (document.activeElement === last || !container.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); if (previous?.isConnected) previous.focus(); };
+  }, [open]);
+  return ref;
+}
+
+export function ModalDialog({ label, onClose, children, className }: { label: string; onClose: () => void; children: ReactNode; className?: string }) {
+  const ref = useModalFocus(true, onClose);
+  return <div ref={ref} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className={className}>{children}</div>;
 }
 
 /* ---------- primitives ---------- */
@@ -173,17 +226,18 @@ export function Tabs({ tabs, active, onChange, ariaLabel }: { tabs: { id: string
         <button key={t.id} role="tab" aria-selected={active === t.id} tabIndex={active === t.id ? 0 : -1} title={t.hint}
           onClick={() => onChange(t.id)}
           onKeyDown={(e) => {
-            if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+            if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key) || !tabs.length) return;
             e.preventDefault();
             const idx = tabs.findIndex((x) => x.id === active);
-            const next = (idx + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+            const next = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (idx + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
             onChange(tabs[next].id);
+            ref.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
           }}
           className={cn(
             "rounded-lg px-3 py-1.5 text-[13px] font-medium transition",
             active === t.id
               ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-white"
-              : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+              : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
           )}>
           {t.label}
         </button>
@@ -232,7 +286,7 @@ export function CodeArea({ value, onChange, placeholder, label, rows = 12, accep
           aria-label={label}
           className={cn("editor block w-full resize-y bg-white px-3.5 py-3 text-zinc-900 outline-none dark:bg-zinc-900 dark:text-zinc-100", !mono && "font-sans")} />
         {!value && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-[11px] text-zinc-400">
+          <div className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-[11px] text-zinc-600 dark:text-zinc-400">
             Paste, drop a file, or start typing
           </div>
         )}
@@ -255,7 +309,7 @@ export function OutputBox({ value, label = "Output", placeholder = "Result appea
         {value ? (
           <pre className="editor max-h-[420px] overflow-auto whitespace-pre-wrap break-words px-3.5 py-3 text-zinc-900 dark:text-zinc-100" style={{ minHeight: rows * 20 }}>{value}</pre>
         ) : (
-          <div className="flex items-center justify-center px-4 text-center text-[13px] text-zinc-400 dark:text-zinc-500" style={{ minHeight: rows * 20 }}>{placeholder}</div>
+          <div className="flex items-center justify-center px-4 text-center text-[13px] text-zinc-600 dark:text-zinc-400" style={{ minHeight: rows * 20 }}>{placeholder}</div>
         )}
       </div>
       <div className="mt-2 flex flex-wrap gap-2">

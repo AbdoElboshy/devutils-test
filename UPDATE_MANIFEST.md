@@ -1,5 +1,13 @@
 # Update Manifest — corrected release candidate
 
+
+## Mobile users and browser accessibility — 2026-12-02
+
+- Modified: `src/pages/admin.tsx`, `src/pages/account.tsx`, `src/components/chrome.tsx`, `src/components/presets.tsx`, `src/components/ui.tsx`, `scripts/test-ui-interactions.tsx`, `package.json`, `package-lock.json`, `UPDATE_MANIFEST.md`. Added: `scripts/test-browser-ui.mjs`. No deletions, database, API or runtime environment changes; Playwright Core and axe-core are development dependencies.
+- Users now display stacked details and visible actions on phones; desktop retains a table. Improved labels and scoped contrast issues detected during the review.
+- Local Chromium smoke with synthetic API fixtures: six routes, four widths (320/375/768/1440), light and dark; search focus/Escape, account outside-click, mobile action visibility and confirmation dismissal. Automated axe WCAG-tagged checks ran on four routes at 320 and 1440 in both themes. To repeat, run a local Vite server and set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` before `UI_AXE=1 npm run test:browser-ui`. These are limited automated checks, not a full accessibility audit, screen-reader test, live authentication/authorization test or production validation.
+- Local UI, server (241), verification (392), site-theme, favorites, billing quarantine, synthetic SQL, TypeScript and build passed; `npm audit --omit=dev` reported zero vulnerabilities. Not deployed; no production data modified.
+
 ## Tool safety and accessibility — 2026-12-02
 
 - Modified: `server/lib.mjs`, `server/index.mjs`, `scripts/test-server.mjs`, `src/App.tsx`, `src/components/chrome.tsx`, `src/index.css`, `CHANGELOG.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, `docs/IMPLEMENTATION_REPORT.md`. No additions, deletions, migrations, environment or dependency changes. Server tests 241, verification 392, theme/favorites tests, TypeScript, build and npm audit passed. Concurrent updates and live Supabase/browser tests remain outstanding.
@@ -205,3 +213,61 @@ provider-side and database state are not backed up or restored by that revert.
   Google mirror, AWS ECR and Docker Hub in order. The integration test still
   fails if no image is available or the database/test fails; no test is skipped.
   CI-only container uses loopback port 33306 and is removed after the job.
+
+## UI/UX second slice
+
+- `src/components/ui.tsx`, `src/pages/account.tsx`: synchronize a saved profile
+  theme with the header in the same tab and when another tab changes its local
+  preference; oversized avatar rejection no longer leaves the upload button busy.
+- `scripts/test-ui-interactions.tsx`, `package.json`, `package-lock.json`,
+  `.github/workflows/ci.yml`: jsdom interaction tests for menu dismissal, Escape
+  focus, theme synchronization, and collection failure/retry. These are DOM tests,
+  not real-browser layout, accessibility, or deployed Supabase tests. jsdom 31
+  requires Node 22.22.2 or newer in the Node 22 line.
+- `package.json`/lock: update `ws` to 8.23.4 after a new production advisory was
+  reported. Review and test this dependency update along with the UI changes.
+
+## UI/UX third slice
+
+- `src/pages/account.tsx`: independently retain successful results when other
+  account requests fail, gate affected sections with a retry instead of showing
+  false empty data, and prevent stale responses crossing account changes. Account
+  navigation now marks the current page. Requests still settle as a group; this
+  does not address a request that never completes.
+- Collections: filter tools by name and open known saved tools directly; retain
+  explicit empty/error/loading states and do not change collection ownership.
+- `scripts/test-ui-interactions.tsx`: cover isolated account failure, retry and
+  empty-search behavior with mocked data. Live accounts and browser layout still
+  require staging and real-user verification.
+
+## UI/UX keyboard and dialog slice
+
+- `src/components/ui.tsx`: shared modal focus containment, Escape handling and
+  focus restoration; tool tabs move keyboard focus with arrows/Home/End.
+- `src/components/chrome.tsx`: search dialog has a visible close control, starts
+  focused, and uses keyboard navigation without trapping list options in Tab order.
+- `src/pages/admin.tsx`: confirmation dialog receives focus handling, padding,
+  mobile-height scrolling, and disables repeated submit/cancel during an action.
+  Error copy avoids claiming that a failed request could not have changed state.
+- `scripts/test-ui-interactions.tsx`: DOM-level keyboard/focus regression checks.
+  Real browser, screen-reader, zoom and mobile testing are still required.
+
+## Account resilience and API key feedback
+
+- `src/pages/account.tsx`: account resources settle independently so a slow
+  request no longer holds unrelated sections loading; failures remain scoped and
+  stale account responses are ignored. Retry restarts the resource requests.
+- API key creation preserves the one-time secret even if refreshing the key list
+  fails, prevents accidental duplicate creation, reports clipboard/revoke errors,
+  and requires an explicit acknowledgement before dismissing the secret.
+- `scripts/test-ui-interactions.tsx`: mocked DOM tests for a slow unrelated
+  request and one-time-key behavior after refresh/copy failures. No live API keys
+  are created. Real browser, auth and backend integration tests remain required.
+
+## Saved-item action feedback
+
+- `src/pages/account.tsx`: account favorite actions and workflow/preset deletion
+  have descriptive accessible names, visible request errors and guarded requests;
+  workflow and preset deletion require confirmation.
+- `scripts/test-ui-interactions.tsx`: mocked cancellation and deletion failure
+  regression checks. Does not exercise the live backend.

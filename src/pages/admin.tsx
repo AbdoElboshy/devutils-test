@@ -15,7 +15,7 @@ import {
 } from "../platform/admin-api";
 import { applyRegistryOverlays, CATEGORIES, loadRegistryOverlays } from "../lib/registry";
 import { downloadFile } from "../lib/engine";
-import { Btn, ErrorCallout, Field, Panel, Select, Stat, TextInput, inputCls } from "../components/ui";
+import { Btn, ErrorCallout, Field, ModalDialog, Panel, Select, Stat, TextInput, inputCls } from "../components/ui";
 import { AccountUnavailable } from "./auth";
 import { cn } from "../utils/cn";
 
@@ -820,6 +820,7 @@ function UsersManager() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [confirm, setConfirm] = useState<UserConfirm>(null);
+  const [acting, setActing] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [roleChoice, setRoleChoice] = useState("moderator");
   const [planChoice, setPlanChoice] = useState("team");
@@ -861,6 +862,8 @@ function UsersManager() {
   const confirmed = confirmText.trim().toUpperCase() === "CONFIRM";
 
   async function act(fn: () => Promise<unknown>, message: string) {
+    if (acting) return;
+    setActing(true);
     setError("");
     try {
       await fn();
@@ -871,7 +874,7 @@ function UsersManager() {
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Action failed.");
-    }
+    } finally { setActing(false); }
   }
 
   return (
@@ -900,9 +903,9 @@ function UsersManager() {
       {notice && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-[13px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">{notice}</p>}
 
       <Panel className="overflow-hidden">
-        <div className="max-h-[62vh] overflow-auto">
-          <table className="w-full min-w-[760px] border-collapse text-left text-[13px]">
-            <thead className="sticky top-0 z-10 bg-zinc-50 text-[11px] uppercase tracking-wide text-zinc-500 dark:bg-zinc-900">
+        <div className="md:max-h-[62vh] md:overflow-auto">
+          <table className="block w-full border-collapse text-left text-[13px] md:table md:min-w-[760px]">
+            <thead className="hidden bg-zinc-50 text-[11px] uppercase tracking-wide text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 md:sticky md:top-0 md:z-10 md:table-header-group">
               <tr>
                 <th scope="col" className="px-3 py-2 font-bold">User</th>
                 <th scope="col" className="px-3 py-2 font-bold">Status</th>
@@ -911,27 +914,27 @@ function UsersManager() {
                 <th scope="col" className="px-3 py-2 text-right font-bold">Actions</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="block md:table-row-group">
               {(data?.users ?? []).map((u) => {
                 const self = u.id === me?.userId;
                 return (
-                  <tr key={u.id} className="border-t border-zinc-100 align-top transition hover:bg-zinc-50/70 dark:border-zinc-800/70 dark:hover:bg-zinc-900/50">
-                    <td className="px-3 py-2.5">
+                  <tr key={u.id} className="block border-b border-zinc-200 p-3 last:border-b-0 dark:border-zinc-800 md:table-row md:border-b-0 md:border-t md:p-0 md:align-top md:transition md:hover:bg-zinc-50/70 md:dark:border-zinc-800/70 md:dark:hover:bg-zinc-900/50">
+                    <td className="block pb-2 md:table-cell md:px-3 md:py-2.5">
                       <p className="font-semibold break-all">{u.email ?? <span className="text-zinc-400">no email</span>}{self && <span className="ml-1 rounded bg-zinc-100 px-1.5 text-[10px] font-bold uppercase dark:bg-zinc-800">(you)</span>}</p>
-                      <p className="font-mono text-[11px] text-zinc-400">{u.id}</p>
+                      <p className="font-mono text-[11px] text-zinc-600 dark:text-zinc-400">{u.id}</p>
                       <p className="mt-0.5 text-[11px] text-zinc-500">joined {new Date(u.createdAt).toLocaleDateString()}{u.lastSignInAt ? ` · last sign-in ${new Date(u.lastSignInAt).toLocaleDateString()}` : " · never signed in"}</p>
                     </td>
-                    <td className="px-3 py-2.5">
-                      {u.suspended
+                    <td className="block py-1 md:table-cell md:px-3 md:py-2.5">
+                      <span className="mr-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300 md:hidden">Status:</span>{u.suspended
                         ? <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700 dark:bg-red-950/40 dark:text-red-300">suspended</span>
                         : <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">active</span>}
                     </td>
-                    <td className="px-3 py-2.5 font-mono text-[12px]">{u.role ?? <span className="text-zinc-400">—</span>}</td>
-                    <td className="px-3 py-2.5">
-                      <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-bold capitalize text-sky-700 dark:bg-sky-950/40 dark:text-sky-300">{u.planId}</span>
+                    <td className="block break-all py-1 text-[12px] md:table-cell md:px-3 md:py-2.5 md:font-mono"><span className="mr-2 font-sans font-semibold text-zinc-600 dark:text-zinc-300 md:hidden">Admin role:</span>{u.role ?? <span className="text-zinc-400">—</span>}</td>
+                    <td className="block py-1 md:table-cell md:px-3 md:py-2.5">
+                      <span className="mr-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300 md:hidden">Plan:</span><span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-bold capitalize text-sky-700 dark:bg-sky-950/40 dark:text-sky-300">{u.planId}</span>
                     </td>
-                    <td className="px-3 py-2.5">
-                      <div className="flex flex-wrap items-center justify-end gap-1">
+                    <td className="block pt-3 md:table-cell md:px-3 md:py-2.5">
+                      <div className="flex flex-wrap items-center justify-start gap-2 md:justify-end md:gap-1">
                         {u.suspended
                           ? <button type="button" disabled={self} onClick={() => setConfirm({ kind: "reactivate", user: u })} className="rounded-md border border-zinc-200 px-2 py-1 text-[12px] font-medium disabled:opacity-40 dark:border-zinc-700">Reactivate</button>
                           : <button type="button" disabled={self} onClick={() => setConfirm({ kind: "suspend", user: u })} className="rounded-md border border-zinc-200 px-2 py-1 text-[12px] font-medium text-amber-700 disabled:opacity-40 dark:border-zinc-700 dark:text-amber-400">Suspend</button>}
@@ -949,7 +952,7 @@ function UsersManager() {
                 );
               })}
               {!loading && (data?.users ?? []).length === 0 && (
-                <tr><td colSpan={5} className="px-3 py-8 text-center text-zinc-500">No users match the current filters.</td></tr>
+                <tr className="block md:table-row"><td colSpan={5} className="block px-3 py-8 text-center text-zinc-500 md:table-cell">No users match the current filters.</td></tr>
               )}
             </tbody>
           </table>
@@ -963,8 +966,8 @@ function UsersManager() {
       </div>
 
       {confirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Confirm administrative action">
-          <Panel className="w-full max-w-md space-y-3">
+        <ModalDialog label="Confirm administrative action" onClose={() => { if (!acting) { setConfirm(null); setConfirmText(""); setError(""); } }} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <Panel className="max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto p-5">
             <h2 className="text-[15px] font-bold capitalize">{confirm.kind.replace("-", " ")}</h2>
             <p className="text-[13px] leading-relaxed text-zinc-600 dark:text-zinc-400">
               Target: <strong className="break-all">{confirm.user.email ?? confirm.user.id}</strong>
@@ -997,10 +1000,10 @@ function UsersManager() {
             <Field label="Type CONFIRM to proceed" hint="Destructive administrative actions require typed confirmation.">
               <TextInput value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder="CONFIRM" />
             </Field>
-            {error && <ErrorCallout title="Action failed" message={error} hint="Nothing was changed. Correct the input and retry." />}
+            {error && <ErrorCallout title="Action failed" message={error} hint="Check the current user state before retrying." />}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => { setConfirm(null); setConfirmText(""); setError(""); }} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-[13px] font-medium dark:border-zinc-700">Cancel</button>
-              <button type="button" disabled={!confirmed || loading} onClick={() => {
+              <button type="button" data-dialog-initial disabled={acting} onClick={() => { setConfirm(null); setConfirmText(""); setError(""); }} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-[13px] font-medium dark:border-zinc-700">Cancel</button>
+              <button type="button" disabled={!confirmed || loading || acting} onClick={() => {
                 if (!confirm || !confirmed) return;
                 const target = confirm.user.email ?? confirm.user.id;
                 if (confirm.kind === "suspend") return void act(() => suspendUser(confirm.user.id), `${target} suspended.`);
@@ -1012,7 +1015,7 @@ function UsersManager() {
               }} className="rounded-lg bg-zinc-900 px-3 py-1.5 text-[13px] font-semibold text-white disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900">Confirm</button>
             </div>
           </Panel>
-        </div>
+        </ModalDialog>
       )}
     </div>
   );

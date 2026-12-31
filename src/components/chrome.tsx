@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, Moon, Sun, Monitor, Menu, X, CornerDownLeft, Star, Clock, ChevronRight, Terminal, UserRound, LogOut, ShieldCheck, Code2 } from "lucide-react";
 import { CATEGORIES, TOOLS } from "../lib/registry";
 import { searchDiscovery, suggestFallback, toolDiscoveryHit, type DiscoveryHit } from "../lib/search";
-import { useFavorites, usePreferenceStorage, useRecents } from "./ui";
+import { useFavorites, usePreferenceStorage, useRecents, useModalFocus } from "./ui";
 import { cn } from "../utils/cn";
 import { isFeatureEnabled } from "../platform/features";
 import { track } from "../lib/analytics";
@@ -94,7 +94,7 @@ export function Header({ route, onNav, onOpenSearch }: { route: string; onNav: (
         </nav>
         <div className="ml-auto flex items-center gap-1">
           <button type="button" onClick={onOpenSearch}
-            className="hidden items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-[13px] text-zinc-500 transition hover:border-zinc-300 hover:text-zinc-700 xl:flex dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:text-zinc-200">
+            className="hidden items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-[13px] text-zinc-600 transition hover:border-zinc-300 hover:text-zinc-700 xl:flex dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:text-zinc-200">
             <Search size={14} />
             <span className="w-36 text-left">Search tools…</span>
             <kbd className="kbd">⌘K</kbd>
@@ -106,7 +106,7 @@ export function Header({ route, onNav, onOpenSearch }: { route: string; onNav: (
           <ThemeToggle />
           {!auth.loading && (auth.user ? (
             <div ref={accountRef} className="relative hidden sm:block">
-              <button ref={accountButtonRef} type="button" onClick={() => setAccountMenu(!accountMenu)} aria-expanded={accountMenu} aria-controls="account-menu" aria-label="Account menu" className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-bold text-lime-300 dark:bg-zinc-100 dark:text-zinc-900" title="Account menu">{auth.user.avatarUrl ? <img src={auth.user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" /> : (auth.user.displayName || auth.user.email || "U").slice(0, 2).toUpperCase()}</button>
+              <button ref={accountButtonRef} type="button" onClick={() => setAccountMenu(!accountMenu)} aria-expanded={accountMenu} aria-controls="account-menu" aria-label={`Account menu ${(auth.user.displayName || auth.user.email || "U").slice(0, 2).toUpperCase()}`} className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-bold text-lime-300 dark:bg-zinc-100 dark:text-zinc-900" title="Account menu">{auth.user.avatarUrl ? <img src={auth.user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" /> : <span aria-hidden="true">{(auth.user.displayName || auth.user.email || "U").slice(0, 2).toUpperCase()}</span>}</button>
               {accountMenu && <div id="account-menu" className="absolute right-0 top-10 w-52 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-950">
                 <div className="border-b border-zinc-100 px-2.5 py-2 dark:border-zinc-800"><p className="truncate text-[12.5px] font-semibold">{auth.user.displayName || "DevUtils user"}</p><p className="truncate text-[10.5px] text-zinc-400">{auth.user.email}</p></div>
                 {[["Dashboard", "/account"], ["Profile", "/account/profile"], ["Favorites", "/account/favorites"], ...(isAdmin ? [["Admin", "/admin"]] as [string, string][] : []), ["Settings", "/account/settings"]].map(([label, path]) => <button key={path} type="button" onClick={() => { onNav(path); setAccountMenu(false); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] hover:bg-zinc-100 dark:hover:bg-zinc-800">{label === "Admin" && <ShieldCheck size={13} className="text-emerald-600" />}{label}</button>)}
@@ -184,11 +184,12 @@ export function CommandPalette({ open, onClose, onNav }: { open: boolean; onClos
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useModalFocus(open, onClose);
   const { favs } = useFavorites();
   const { recents } = useRecents();
 
   useEffect(() => {
-    if (open) { setQ(""); setSel(0); setTimeout(() => inputRef.current?.focus(), 30); }
+    if (open) { setQ(""); setSel(0); }
   }, [open ]);
 
   const hits = useMemo(() => {
@@ -215,8 +216,8 @@ export function CommandPalette({ open, onClose, onNav }: { open: boolean; onClos
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-      if (e.key === "ArrowDown") { e.preventDefault(); setSel((s) => Math.min(s + 1, hits.length - 1)); }
+      if (e.target !== inputRef.current) return;
+      if (e.key === "ArrowDown") { e.preventDefault(); setSel((s) => Math.max(0, Math.min(s + 1, hits.length - 1))); }
       if (e.key === "ArrowUp") { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)); }
       if (e.key === "Enter" && hits[sel]) { track({ name: "search_used", toolId: hits[sel].kind === "tool" ? hits[sel].id : undefined, outcome: "success" }); onNav(hits[sel].route); onClose(); }
     };
@@ -226,16 +227,17 @@ export function CommandPalette({ open, onClose, onNav }: { open: boolean; onClos
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[12vh]" role="dialog" aria-modal="true" aria-label="Search DevUtils">
+    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[12vh]" role="dialog" aria-modal="true" aria-label="Search DevUtils">
       <div className="absolute inset-0 bg-zinc-950/50 backdrop-blur-[2px]" onClick={onClose} />
       <div className="pop-in relative w-full max-w-xl overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-950">
         <div className="flex items-center gap-2 border-b border-zinc-200 px-4 dark:border-zinc-800">
           <Search size={16} className="shrink-0 text-zinc-400" />
-          <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)}
+          <input ref={inputRef} data-dialog-initial value={q} onChange={(e) => setQ(e.target.value)}
             placeholder="Try: 755 · port 443 · OOMKilled · curl to python · JSON workflow…"
             className="w-full bg-transparent py-3.5 text-[14.5px] text-zinc-900 outline-none placeholder:text-zinc-400 dark:text-zinc-100"
             aria-label="Search tools, workflows, categories and errors" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant={hits[sel] ? `hit-${hits[sel].id}` : undefined} />
           <kbd className="kbd hidden sm:block">esc</kbd>
+          <button type="button" onClick={onClose} aria-label="Close search" className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"><X size={16} /></button>
         </div>
         <div id="palette-list" role="listbox" className="max-h-[46vh] overflow-auto p-1.5">
           {!q.trim() && (
@@ -250,7 +252,7 @@ export function CommandPalette({ open, onClose, onNav }: { open: boolean; onClos
             </div>
           )}
           {hits.map((h, i) => (
-            <button key={h.id} id={`hit-${h.id}`} role="option" aria-selected={i === sel}
+            <button key={h.id} id={`hit-${h.id}`} role="option" tabIndex={-1} aria-selected={i === sel}
               onMouseEnter={() => setSel(i)}
               onClick={() => { track({ name: "search_used", toolId: h.kind === "tool" ? h.id : undefined, outcome: "success" }); onNav(h.route); onClose(); }}
               className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${i === sel ? "bg-zinc-100 dark:bg-zinc-800" : ""}`}>
