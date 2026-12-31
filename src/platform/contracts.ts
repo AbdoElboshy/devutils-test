@@ -52,6 +52,7 @@ export interface SessionRepository {
 export interface FavoritesRepository {
   list(): Promise<Favorite[]>;
   toggle(kind: Favorite["kind"], targetId: string): Promise<Favorite[]>;
+  ensure(kind: Favorite["kind"], targetId: string): Promise<Favorite[]>;
   subscribe(listener: (favorites: Favorite[]) => void): Unsubscribe;
 }
 

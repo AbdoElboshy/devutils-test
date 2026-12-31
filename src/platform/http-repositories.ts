@@ -66,6 +66,17 @@ export class HttpFavoritesRepository implements FavoritesRepository {
     return next;
   }
 
+  async ensure(kind: Favorite["kind"], targetId: string) {
+    const generation = this.generation;
+    const check = () => { if (generation !== this.generation) throw new Error("Account changed during the operation; refresh and check the result."); };
+    await apiFetch("/api/account/favorites/ensure", { method: "POST", body: JSON.stringify({ kind, targetId }) }, check);
+    check();
+    const next = await this.fetchFresh(generation);
+    check();
+    this.channel.emit(next);
+    return next;
+  }
+
   subscribe(listener: Listener<Favorite>) {
     const generation = this.generation;
     let active = true;

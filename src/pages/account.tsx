@@ -11,6 +11,7 @@ import { AccountUnavailable } from "./auth";
 import { cn } from "../utils/cn";
 import { getPrivacyPreferences, setPrivacyPreferences } from "../platform/privacy";
 import { apiFetch } from "../platform/http";
+import { importAccountExport, parseAccountExport } from "../platform/account-portability";
 
 export type AccountSection = "dashboard" | "profile" | "favorites" | "workflows" | "presets" | "api-keys" | "usage" | "billing" | "security" | "settings" | "collections" | "teams";
 
@@ -736,13 +737,25 @@ export function SettingsSection({ profile, onNav }: { profile: Profile | null; o
     finally { setBusy(false); }
   };
   const [portMessage, setPortMessage] = useState("");
+  const [portBusy, setPortBusy] = useState(false);
+  const portBusyRef = useRef(false);
+  const portOwner = useRef<string | null>(auth.user?.id ?? null);
+  portOwner.current = auth.user?.id ?? null;
+  useEffect(() => { portOwner.current = auth.user?.id ?? null; return () => { portOwner.current = null; }; }, [auth.user?.id]);
+  const assertPortOwner = (expected: string | null) => {
+    if (!expected || portOwner.current !== expected) throw new Error("Account changed. Verify the account and review the results before retrying.");
+  };
   const exportData = async () => {
-    setPortMessage("");
+    if (portBusyRef.current) return;
+    portBusyRef.current = true; setPortBusy(true); setPortMessage("");
+    const owner = auth.user?.id ?? null;
     try {
+      assertPortOwner(owner);
       const [favoriteRows, workflowRows, presetRows, pinnedRows, collectionRows] = await Promise.all([
         platform.favorites.list(), platform.workflows.list(), platform.presets.list(), platform.pinned.list(), platform.collections.list(),
       ]);
       const collectionsWithItems = await Promise.all(collectionRows.map(async (collection) => ({ ...collection, items: await platform.collections.items(collection.id) })));
+      assertPortOwner(owner);
       const payload = { format: "devutils-export", version: 1, exportedAt: new Date().toISOString(), favorites: favoriteRows, workflows: workflowRows, presets: presetRows, pinned: pinnedRows, collections: collectionsWithItems };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
@@ -753,63 +766,24 @@ export function SettingsSection({ profile, onNav }: { profile: Profile | null; o
       URL.revokeObjectURL(url);
       setPortMessage("Export downloaded as devutils-export.json.");
     } catch (error) { setPortMessage(error instanceof Error ? error.message : "Export failed."); }
+    finally { portBusyRef.current = false; setPortBusy(false); }
   };
   const importData = async (file: File | null) => {
-    if (!file) return;
-    setPortMessage("");
+    if (!file || portBusyRef.current) return;
+    portBusyRef.current = true; setPortBusy(true); setPortMessage("");
+    const owner = auth.user?.id ?? null;
     try {
-      const raw = JSON.parse(await file.text()) as {
-        favorites?: Array<{ kind?: unknown; targetId?: unknown }>;
-        workflows?: Array<Record<string, unknown>>;
-        presets?: Array<Record<string, unknown>>;
-        pinned?: Array<{ toolId?: unknown }>;
-        collections?: Array<Record<string, unknown>>;
-      };
-      let imported = 0;
-      const existingFavorites = await platform.favorites.list();
-      const knownFavorites = new Set(existingFavorites.map((item) => item.kind + ":" + item.targetId));
-      for (const favorite of raw.favorites ?? []) {
-        if (typeof favorite.kind !== "string" || typeof favorite.targetId !== "string") continue;
-        if (!["tool", "toolkit", "workflow", "integration"].includes(favorite.kind)) continue;
-        if (knownFavorites.has(favorite.kind + ":" + favorite.targetId)) continue;
-        await platform.favorites.toggle(favorite.kind as Favorite["kind"], favorite.targetId);
-        imported += 1;
-      }
-      for (const workflow of raw.workflows ?? []) {
-        if (typeof workflow.id !== "string" || !Array.isArray(workflow.steps)) continue;
-        await platform.workflows.save(workflow as unknown as SavedWorkflow);
-        imported += 1;
-      }
-      for (const preset of raw.presets ?? []) {
-        if (typeof preset.id !== "string" || typeof preset.toolId !== "string" || typeof preset.config !== "object" || !preset.config) continue;
-        await platform.presets.save(preset as unknown as SavedPreset);
-        imported += 1;
-      }
-      for (const item of raw.pinned ?? []) {
-        if (typeof item.toolId !== "string") continue;
-        await platform.pinned.pin(item.toolId);
-        imported += 1;
-      }
-      for (const collection of raw.collections ?? []) {
-        if (typeof collection.name !== "string" || !collection.name) continue;
-        try {
-          const created = await platform.collections.create({ name: String(collection.name).slice(0, 60), description: typeof collection.description === "string" ? collection.description.slice(0, 200) : undefined });
-          const entries = Array.isArray(collection.items) ? collection.items : [];
-          for (const entry of entries) {
-            if (typeof entry !== "object" || entry === null) continue;
-            const kind = (entry as { kind?: unknown }).kind;
-            const targetId = (entry as { targetId?: unknown }).targetId;
-            if (typeof kind !== "string" || typeof targetId !== "string") continue;
-            if (!["tool", "toolkit", "workflow", "integration"].includes(kind)) continue;
-            await platform.collections.addItem(created.id, kind as Favorite["kind"], targetId);
-          }
-          imported += 1;
-        } catch { /* duplicate or invalid collection: skip and keep going */ }
-      }
-      setPortMessage("Imported " + imported + " records.");
+      assertPortOwner(owner);
+      if (file.size > 2 * 1024 * 1024) throw new Error("Import file must be 2 MB or smaller.");
+      const data = parseAccountExport(await file.text());
+      assertPortOwner(owner);
+      if (!window.confirm("Import this file? Workflows and presets will be added as new copies; existing collections with the same name will be skipped. This is not transactional and may stop partway through.")) return;
+      if (typeof crypto.randomUUID !== "function") throw new Error("Secure ID generation is unavailable in this browser. Import was not started.");
+      const counts = await importAccountExport(data, platform, () => assertPortOwner(owner), () => `import-${crypto.randomUUID()}`);
+      setPortMessage(`Import complete: ${counts.workflows} workflow copies, ${counts.presets} preset copies, ${counts.favoritesProcessed} favorites and ${counts.pinnedProcessed} pins processed, ${counts.collections} collections and ${counts.items} items added. ${counts.skippedCollections} matching collections skipped.`);
     } catch (error) {
-      setPortMessage(error instanceof Error ? error.message : "Import failed. The file must be a DevUtils export.");
-    }
+      setPortMessage(error instanceof Error ? error.message : "Import failed. No automatic rollback was performed.");
+    } finally { portBusyRef.current = false; setPortBusy(false); }
   };
 
   const savePreferences = async () => {
@@ -828,15 +802,15 @@ export function SettingsSection({ profile, onNav }: { profile: Profile | null; o
       {message && <p role="status" className="mt-3 text-[12.5px] text-zinc-700 dark:text-zinc-300">{message}</p>}
     </Panel>
     <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Privacy</h2><p className="mt-1 text-[13px] leading-relaxed text-zinc-500">Sensitive tool input is never synced. Account storage includes IDs, safe preset configuration, workflow definitions and privacy-safe usage counts only.</p><div className="mt-3 flex flex-wrap gap-2"><Check label="Remember recent tool IDs" checked={privacy.recentHistory} onChange={(value) => setPrivacy({ ...privacy, recentHistory: value })} /><Check label="Allow privacy-safe product analytics if configured" checked={privacy.analytics} onChange={(value) => setPrivacy({ ...privacy, analytics: value })} /></div><p className="mt-2 text-[12px] text-zinc-400">No analytics provider is currently configured. This preference never permits tool inputs to be collected.</p><Btn className="mt-3" onClick={() => { void savePreferences(); }}>Save preferences</Btn><Btn variant="ghost" className="mt-3" onClick={() => { void platform.recentTools.clear().then(() => setMessage("Recent tool IDs cleared.")).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not clear recent tools.")); }}>Clear recent tool IDs</Btn></Panel>
-        <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Data portability</h2><p className="mt-1 text-[13px] leading-relaxed text-zinc-500">Export your favorites, workflows, presets, pinned tools and collections as JSON, or import a previous export. Tool inputs are never included.</p>
+        <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Data portability</h2><p className="mt-1 text-[13px] leading-relaxed text-zinc-500">Export your favorites, workflows, presets, pinned tools and collections as JSON, or import a previous export. Workflow and preset configuration can contain sensitive information; protect the exported file.</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Btn onClick={() => { void exportData(); }}><Download size={13} /> Export data</Btn>
+        <Btn disabled={portBusy} onClick={() => { void exportData(); }}><Download size={13} /> {portBusy ? "Working…" : "Export data"}</Btn>
         <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-[13px] font-medium hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900">
           <Upload size={13} /> Import JSON
-          <input type="file" accept="application/json" className="hidden" onChange={(event) => { void importData(event.target.files ? event.target.files[0] : null); }} />
+          <input type="file" accept="application/json" disabled={portBusy} className="hidden" onChange={(event) => { const file = event.target.files?.[0] ?? null; event.target.value = ""; void importData(file); }} />
         </label>
       </div>
-      {portMessage && <p className="mt-3 text-[12.5px] text-emerald-600">{portMessage}</p>}
+      {portMessage && <p role="status" className="mt-3 text-[12.5px] text-zinc-700 dark:text-zinc-300">{portMessage}</p>}
     </Panel>
     <Panel className="border-red-200 p-5 dark:border-red-900"><h2 className="text-[14px] font-extrabold text-red-700 dark:text-red-300">Delete account</h2><p className="mt-1 text-[12.5px] text-zinc-500">Permanently removes the authentication identity and cascades user-owned profile, favorites, workflows, presets, keys and usage data. This cannot be undone.</p><Field label="Type DELETE to confirm" className="mt-3"><TextInput value={deleteText} onChange={(event) => setDeleteText(event.target.value)} /></Field><Btn variant="danger" className="mt-2" disabled={deleteText !== "DELETE"} onClick={() => { if (deleteText === "DELETE" && window.confirm("Permanently delete your DevUtils account?")) void platform.auth.deleteAccount().then(() => onNav("/")); }}>Delete account permanently</Btn></Panel>
   </div>;

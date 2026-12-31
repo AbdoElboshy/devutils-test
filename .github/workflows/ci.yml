@@ -27,6 +27,8 @@ jobs:
       - run: npm run test:mysql-config
       - run: npm run test:favorites
       - run: npm run test:account-scope
+      - run: npm run test:favorite-ensure
+      - run: npm run test:account-import
       - run: npm run test:site-theme
       - run: npm run test:ui-interactions
       - run: npm run build

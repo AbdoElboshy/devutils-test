@@ -30,9 +30,8 @@ export class AccountMergeService {
     const [localFavorites, localRecent, localWorkflows, localPresets, cloudWorkflows, cloudPresets] = await Promise.all([
       this.localFavorites.list(), this.localRecent.list(), this.localWorkflows.list(), this.localPresets.list(), this.cloudWorkflows.list(), this.cloudPresets.list(),
     ]);
-    const cloudFavorites = await this.cloudFavorites.list();
     for (const favorite of localFavorites) {
-      if (!cloudFavorites.some((item) => item.kind === favorite.kind && item.targetId === favorite.targetId)) await this.cloudFavorites.toggle(favorite.kind, favorite.targetId);
+      await this.cloudFavorites.ensure(favorite.kind, favorite.targetId);
     }
     for (const recent of localRecent) await this.cloudRecent.record(recent.toolId);
     for (const workflow of localWorkflows) {

@@ -21,7 +21,9 @@
     "test:ui-interactions": "tsx scripts/test-ui-interactions.tsx",
     "test:browser-ui": "node scripts/test-browser-ui.mjs",
     "test:account-scope": "tsx scripts/test-account-scope.ts",
-    "test:auth-sessions": "node scripts/test-auth-session-actions.mjs"
+    "test:auth-sessions": "node scripts/test-auth-session-actions.mjs",
+    "test:favorite-ensure": "node scripts/test-favorite-ensure.mjs",
+    "test:account-import": "tsx scripts/test-account-import.ts"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",

@@ -1,6 +1,14 @@
 # Update Manifest — corrected release candidate
 
 
+## Safer account import — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/pages/account.tsx`, `src/platform/account-sync.ts`, `src/platform/adaptive-repositories.ts`, `src/platform/contracts.ts`, `src/platform/http-repositories.ts`, `src/platform/local-repositories.ts`, `scripts/test-account-scope.ts`, `UPDATE_MANIFEST.md`. Added: `server/favorite-ensure.mjs`, `src/platform/account-portability.ts`, `scripts/test-favorite-ensure.mjs`, `scripts/test-account-import.ts`. No deleted files, dependency, schema or environment changes. New authenticated server endpoint: `POST /api/account/favorites/ensure`; deploy server and client together.
+- Account import now checks the entire versioned file and size before writes, requires confirmation, creates workflows/presets as new IDs and remaps references to workflow copies, avoids duplicate favorites/pins, skips collections with existing names, and reports partial completion without automatic retries or rollback. Existing collection content is not replaced. Account changes stop subsequent operations; an already-dispatched request may still complete. Export warns that saved configuration may contain sensitive information.
+- Favorite insertion for imports and local merge uses an idempotent insert with the existing `(user_id,kind,target_id)` uniqueness constraint instead of a toggle that could remove an existing favorite. Workflow/preset copy IDs are checked against a pre-read and use browser UUIDs, but the backing upsert is not an atomic create-only endpoint; concurrent writes and UUID collisions are not formally excluded.
+- CI adds mocked repository/import and fake database HTTP tests. These do not exercise real Supabase RLS, PostgREST upsert privileges, concurrent real accounts, or complete data restoration; validate against disposable accounts and preserve backups before release. Import is not transactional. Not deployed.
+
+
 ## Session revocation and password-change outcomes — 2026-12-02
 
 - Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/platform/contracts.ts`, `src/platform/auth.ts`, `src/pages/auth.tsx`, `src/pages/account.tsx`, `src/components/chrome.tsx`, `src/components/ui.tsx`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`. Added: `server/auth-session-actions.mjs`, `src/platform/auth-notice.ts`, `scripts/test-auth-session-actions.mjs`. No deleted files, dependencies, database schema or environment changes. The password endpoint now returns `allSessionsRevoked` in addition to its existing fields; deploy server and client together.

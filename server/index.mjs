@@ -1,3 +1,4 @@
+import { createEnsureFavorite } from "./favorite-ensure.mjs";
 import { createSessionActions } from "./auth-session-actions.mjs";
 import { mountBillingUnavailable } from "./billing-unavailable.mjs";
 import { readSiteTheme, writeSiteTheme, isSiteTheme } from "./site-theme.mjs";
@@ -531,6 +532,8 @@ app.get("/api/account/favorites", async (req, res) => {
   if (r.error) return sendError(res, r.error);
   res.json(r.data);
 });
+// Additive import must never use toggle: a concurrent duplicate could remove an existing favorite.
+app.post("/api/account/favorites/ensure", createEnsureFavorite({ userDb, sendError }));
 app.post("/api/account/favorites/toggle", async (req, res) => {
   const kind = String(req.body?.kind ?? "");
   const target = String(req.body?.targetId ?? "").slice(0, 200);

@@ -65,6 +65,7 @@ export class AdaptiveFavoritesRepository extends AdaptiveBase<Favorite> implemen
 
   async list(): Promise<Favorite[]> { return this.authenticated && this.cloud ? this.cloud.list() : this.local.list(); }
   async toggle(kind: Favorite["kind"], targetId: string): Promise<Favorite[]> { return this.authenticated && this.cloud ? this.cloud.toggle(kind, targetId) : this.local.toggle(kind, targetId); }
+  async ensure(kind: Favorite["kind"], targetId: string): Promise<Favorite[]> { return this.authenticated && this.cloud ? this.cloud.ensure(kind, targetId) : this.local.ensure(kind, targetId); }
 }
 
 export class AdaptiveRecentToolsRepository extends AdaptiveBase<RecentTool> implements RecentToolsRepository {

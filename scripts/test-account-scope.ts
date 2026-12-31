@@ -8,7 +8,8 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const wf = { id: "example", name: "Example", description: "", steps: [], source: "custom" as const, createdAt: "2026-01-01", updatedAt: "2026-01-01", version: 1 as const };
 const preset = { id: "example", toolId: "json", name: "Example", config: {}, createdAt: "2026-01-01", updatedAt: "2026-01-01", version: 1 as const };
 const tests = [
-  { name: "favorites", repo: new HttpFavoritesRepository(), mutate: (r: HttpFavoritesRepository) => r.toggle("tool", "json") },
+  { name: "favorites toggle", repo: new HttpFavoritesRepository(), mutate: (r: HttpFavoritesRepository) => r.toggle("tool", "json") },
+  { name: "favorites ensure", repo: new HttpFavoritesRepository(), mutate: (r: HttpFavoritesRepository) => r.ensure("tool", "json") },
   { name: "recent", repo: new HttpRecentToolsRepository(), mutate: (r: HttpRecentToolsRepository) => r.record("json") },
   { name: "workflows", repo: new HttpWorkflowRepository(), mutate: (r: HttpWorkflowRepository) => r.save(wf) },
   { name: "presets", repo: new HttpPresetRepository(), mutate: (r: HttpPresetRepository) => r.save(preset) },
