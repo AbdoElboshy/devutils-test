@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode, useRef } from "react";
-import { AlertTriangle, Bookmark, Download, FolderOpen, Gauge, KeyRound, LogOut, Pin, Settings, Shield, Star, Trash2, Upload, UserRound, Users, Workflow as WorkflowIcon , Loader2, Camera} from "lucide-react";
+import { AlertTriangle, Bookmark, Download, FolderOpen, Gauge, KeyRound, LogOut, Pin, Settings, Shield, Star, Trash2, Upload, UserRound, Users, Workflow as WorkflowIcon , Loader2, Camera, ArrowLeft, ArrowUpRight, Layers3} from "lucide-react";
 import { platform, type ApiKeyMetadata, type AuditLog, type Collection, type CollectionItem, type Favorite, type PinnedTool, type Profile, type SavedPreset, type SavedWorkflow, type UsageSummary, type User } from "../platform";
 import { useAuth } from "../platform/auth-context";
 import { setAuthNotice } from "../platform/auth-notice";
@@ -558,7 +558,7 @@ function TeamWorkflowRunBox({ teamId, wfId }: { teamId: string; wfId: string }) 
   }
   return (
     <div className="mt-1 flex flex-wrap items-center gap-1">
-      <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Run input" maxLength={100000} className="min-w-0 flex-1 rounded-md border border-zinc-200 bg-transparent px-2 py-1 text-[12px] dark:border-zinc-700" />
+      <input aria-label="Workflow run input" value={input} onChange={(e) => setInput(e.target.value)} placeholder="Run input" maxLength={100000} className="min-w-0 flex-1 rounded-md border border-zinc-200 bg-transparent px-2 py-1 text-[12px] dark:border-zinc-700" />
       <Btn disabled={running} onClick={() => { void run(); }}>Run</Btn>
       {result ? (
         <div className="mt-1 w-full rounded-lg border border-zinc-200 p-2 text-[11.5px] dark:border-zinc-700">
@@ -571,6 +571,10 @@ function TeamWorkflowRunBox({ teamId, wfId }: { teamId: string; wfId: string }) 
 
 export function TeamsSection({ user }: { user: User }) {
   const [teams, setTeams] = useState<TeamRow[]>([]);
+  const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
+  const teamCardRefs = useRef(new Map<string, HTMLButtonElement>());
+  const detailHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const focusAfterNavigation = useRef<{ target: "details" | "card"; teamId: string } | null>(null);
   const [name, setName] = useState("");
   const [memberEmail, setMemberEmail] = useState("");
   const [teamWfs, setTeamWfs] = useState<Record<string, TeamWorkflowRow[]>>({});
@@ -646,6 +650,25 @@ export function TeamsSection({ user }: { user: User }) {
   }, []);
 
 useEffect(() => { if (enabled) void load(); }, [enabled, load]);
+useEffect(() => {
+  if (loadStatus === "ready" && selectedTeamId && !teams.some(team => team.id === selectedTeamId)) setSelectedTeamId(null);
+}, [loadStatus, selectedTeamId, teams]);
+useEffect(() => {
+  if (loadStatus !== "ready" || !focusAfterNavigation.current) return;
+  const focus = focusAfterNavigation.current;
+  if (focus.target === "details" && selectedTeamId === focus.teamId) detailHeadingRef.current?.focus();
+  else if (focus.target === "card" && !selectedTeamId) teamCardRefs.current.get(focus.teamId)?.focus();
+  else return;
+  focusAfterNavigation.current = null;
+}, [loadStatus, selectedTeamId]);
+const navigateTeam = (id: string | null) => {
+  if (busyRef.current) return;
+  const previous = selectedTeamId;
+  setMemberEmail(""); setShareId(""); setColName(""); setItemKinds({}); setItemTargets({}); setError("");
+  if (id) focusAfterNavigation.current = { target: "details", teamId: id };
+  else if (previous) focusAfterNavigation.current = { target: "card", teamId: previous };
+  setSelectedTeamId(id);
+};
 
 async function act(request: () => Promise<unknown>) {
     if (busyRef.current || loadStatus !== "ready") return;
@@ -658,24 +681,39 @@ async function act(request: () => Promise<unknown>) {
 if (!enabled) return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</h2><p className="mt-3 rounded-xl border border-dashed border-zinc-300 p-4 text-[13px] leading-relaxed text-zinc-500 dark:border-zinc-700">Team workspaces are not currently available for this account.</p></Panel>;
 if (loadStatus !== "ready") return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</h2>{loadStatus === "loading" ? <p role="status" className="mt-3 text-[13px] text-zinc-500">Loading team data…</p> : <div role="alert" className="mt-3 text-[13px] text-red-700 dark:text-red-300"><p>Team data could not be loaded. A previous action may have completed; check the current state before retrying it.</p><Btn className="mt-2" onClick={() => void load()}>Retry loading teams</Btn></div>}</Panel>;
 
-return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</h2>
-    <p className="mt-1 text-[12.5px] text-zinc-500">Member limit on this plan: {memberLimit === null ? "unlimited" : memberLimit}. Members are added by their account email address.</p>
-    {error ? <div role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-[12.5px] text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{error}</div> : null}
-    <div className="mt-4 flex gap-2">
-      <input className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" aria-label="New team name" placeholder="New team name" value={name} onChange={(event) => setName(event.target.value)} />
-      <Btn variant="primary" aria-label="Create team" disabled={busy || !name.trim()} onClick={() => { const chosen = name.trim(); void act(async () => { await apiFetch("/api/account/teams", { method: "POST", body: JSON.stringify({ name: chosen }) }); setName(""); }); }}>Create</Btn>
-    </div>
-      {myInvites.length ? <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950"><p className="text-[11px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Your team invitations</p>{myInvites.map((inv) => (<div key={inv.id} className="mt-1 flex items-center justify-between gap-2"><span className="text-[12.5px]"><span className="font-semibold">{inv.teamName}</span> <span className="text-zinc-500">invites you as {inv.role}</span></span><span className="text-[12px] text-zinc-500">Acceptance temporarily unavailable</span></div>))}</div> : null}
-      <div className="mt-5">
-      {teams.length === 0 ? <p className="text-[13px] text-zinc-500">No teams yet. Create one above.</p> : teams.map((team) => (
-        <div key={team.id} className="border-b border-zinc-100 py-3 last:border-0 dark:border-zinc-800">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[13.5px] font-semibold">{team.name}</span>
-            <span className="rounded bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold capitalize text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{team.role}</span>
-          </div>
-    
-    
-          <p className="mt-0.5 text-[11.5px] text-zinc-400">{team.memberCount} member{team.memberCount === 1 ? "" : "s"}</p>
+return <div className="du-team-page">
+    {error ? <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-[12.5px] text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{error}</div> : null}
+    {!selectedTeamId ? <>
+      <div className="du-team-intro">
+        <div><span className="du-team-eyebrow"><Users size={14} aria-hidden="true" /> YOUR WORKSPACES</span>
+          <h2>Work better together.</h2>
+          <p>Bring your people, workflows and collections together. Choose a team to open its workspace.</p>
+        </div>
+        <div className="du-team-intro-count"><strong>{teams.length}</strong><span>team{teams.length === 1 ? "" : "s"}<br />in your workspace</span></div>
+      </div>
+      <div className="du-team-create">
+        <div className="du-team-create-copy"><span className="du-team-create-icon"><Users size={19} aria-hidden="true" /></span><span><strong>Create a team</strong><small>Start a space for your next project.</small></span></div>
+        <div className="du-team-create-form">
+          <input className="du-team-input" aria-label="New team name" placeholder="Name your team" value={name} onChange={(event) => setName(event.target.value)} />
+          <Btn variant="primary" aria-label="Create team" disabled={busy || !name.trim()} onClick={() => { const chosen = name.trim(); void act(async () => { await apiFetch("/api/account/teams", { method: "POST", body: JSON.stringify({ name: chosen }) }); setName(""); }); }}>Create team</Btn>
+        </div>
+      </div>
+      {myInvites.length ? <div className="du-team-notice"><strong>Your team invitations</strong>{myInvites.map((inv) => <p key={inv.id}><b>{inv.teamName}</b> invites you as {inv.role}. Acceptance temporarily unavailable.</p>)}</div> : null}
+      <div className="du-team-list-heading"><div><span className="du-team-eyebrow">YOUR TEAMS</span><h3>Team spaces</h3></div><span>{teams.length} total</span></div>
+      {teams.length === 0 ? <div className="du-team-empty"><Users size={23} aria-hidden="true" /><strong>No teams yet</strong><p>Create a team above to get started.</p></div> : <div className="du-team-grid">
+        {teams.map(team => <button key={team.id} type="button" className="du-team-card" disabled={busy} ref={node => { if (node) teamCardRefs.current.set(team.id, node); else teamCardRefs.current.delete(team.id); }} onClick={() => navigateTeam(team.id)}>
+          <span className="du-team-card-top"><span className="du-team-avatar" aria-hidden="true">{team.name.trim().slice(0, 1).toUpperCase() || "T"}</span><span className="du-team-role">{team.role}</span><ArrowUpRight className="du-team-card-arrow" size={19} aria-hidden="true" /></span>
+          <span className="du-team-card-name">{team.name}</span><span className="du-team-card-subtitle">Your shared workspace</span>
+          <span className="du-team-card-meta"><span><Users size={14} aria-hidden="true" /> {team.memberCount} member{team.memberCount === 1 ? "" : "s"}</span><span><WorkflowIcon size={14} aria-hidden="true" /> {(teamWfs[team.id] ?? []).length} workflow{(teamWfs[team.id] ?? []).length === 1 ? "" : "s"}</span><span><FolderOpen size={14} aria-hidden="true" /> {(teamCols[team.id] ?? []).length} collection{(teamCols[team.id] ?? []).length === 1 ? "" : "s"}</span></span>
+          <span className="du-team-card-link">Open workspace <ArrowUpRight size={15} aria-hidden="true" /></span>
+        </button>)}
+      </div>}
+      <p className="du-team-limit">Member limit on this plan: {memberLimit === null ? "unlimited" : memberLimit}. Members are added by account email.</p>
+    </> : teams.filter(team => team.id === selectedTeamId).map(team => <section key={team.id} className="du-team-detail" aria-labelledby="team-workspace-heading">
+      <button type="button" className="du-team-back" disabled={busy} onClick={() => navigateTeam(null)}><ArrowLeft size={16} aria-hidden="true" /> All teams</button>
+      <div className="du-team-detail-header"><span className="du-team-avatar du-team-avatar-large" aria-hidden="true">{team.name.trim().slice(0, 1).toUpperCase() || "T"}</span><div className="min-w-0"><span className="du-team-eyebrow">TEAM WORKSPACE</span><h2 id="team-workspace-heading" ref={detailHeadingRef} tabIndex={-1}>{team.name}</h2><p>Manage your team and shared resources in one place.</p></div><span className="du-team-role">{team.role}</span></div>
+      <div className="du-team-summary"><span><Users size={16} aria-hidden="true" /><b>{team.memberCount}</b> member{team.memberCount === 1 ? "" : "s"}</span><span><Layers3 size={16} aria-hidden="true" /><b>{(teamWfs[team.id] ?? []).length}</b> workflows</span><span><FolderOpen size={16} aria-hidden="true" /><b>{(teamCols[team.id] ?? []).length}</b> collections</span></div>
+      <div className="du-team-detail-block"><div className="du-team-section-heading"><Users size={17} aria-hidden="true" /><div><h3>Members</h3><p>People in this workspace</p></div></div>
           {(teamMembers[team.id] ?? []).length === 0 ? null : <div className="mt-2">
             {(teamMembers[team.id] ?? []).map((m) => (
               <div key={m.userId} className="mt-1 flex items-center justify-between gap-2">
@@ -685,16 +723,17 @@ return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</
             ))}
           </div>}
           {team.role !== "member" ? <div className="mt-2 flex gap-2">
-            <input type="email" className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" placeholder="member@example.com" value={memberEmail} onChange={(event) => setMemberEmail(event.target.value)} />
+            <input type="email" aria-label={`Add member email to ${team.name}`} className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" placeholder="member@example.com" value={memberEmail} onChange={(event) => setMemberEmail(event.target.value)} />
             <Btn disabled={busy || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(memberEmail.trim())} onClick={() => { const email = memberEmail.trim(); void act(async () => { await apiFetch(`/api/account/teams/${team.id}/members`, { method: "POST", body: JSON.stringify({ email }) }); }); setMemberEmail(""); }}>Add</Btn>
           </div> : null}
           <div className="mt-2 flex gap-2">
             <Btn disabled={busy} onClick={() => { if (window.confirm(`Leave team “${team.name}”?`)) void act(async () => { await apiFetch(`/api/account/teams/${team.id}/members/${user.id}`, { method: "DELETE" }); }); }}>Leave</Btn>{team.role === "owner" ? <span className="text-[12px] text-zinc-500">Ownership transfer temporarily unavailable</span> : null}
             {team.role === "owner" ? <Btn disabled={busy} onClick={() => { if (window.confirm(`Permanently delete team “${team.name}” and its shared data?`)) void act(async () => { await apiFetch(`/api/account/teams/${team.id}`, { method: "DELETE" }); }); }}><Trash2 size={13} /> Delete team</Btn> : null}
           </div>
-          <div className="mt-3 border-t border-zinc-100 pt-2 dark:border-zinc-800">
+      </div>
+      <div className="du-team-detail-block">
             {team.role !== "member" ? <>
-              <p className="mt-3 text-[11px] font-bold uppercase tracking-wide text-zinc-400">Invitations</p>
+              <p className="mt-3 text-[11px] font-bold uppercase tracking-wide text-zinc-700 dark:text-zinc-300">Invitations</p>
               <p className="mt-1 text-[12px] text-zinc-500">Creating and accepting invitations is temporarily unavailable. Existing invitations may still be revoked.</p>
               {(teamInvites[team.id] ?? []).filter((iv) => !iv.revoked_at && !iv.accepted_at).length === 0 ? <p className="mt-1 text-[12px] text-zinc-500">No pending invitations.</p> : (teamInvites[team.id] ?? []).filter((iv) => !iv.revoked_at && !iv.accepted_at).map((iv) => (
                 <div key={iv.id} className="mt-1 flex items-center justify-between gap-2">
@@ -703,7 +742,7 @@ return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</
                 </div>
               ))}
             </> : null}
-          <p className="text-[11px] font-bold uppercase tracking-wide text-zinc-400">Shared workflows</p>
+          <div className="du-team-section-heading"><WorkflowIcon size={17} aria-hidden="true" /><div><h3>Shared workflows</h3><p>Automations available to this team</p></div></div>
             {(teamWfs[team.id] ?? []).length === 0 ? <p className="mt-1 text-[12px] text-zinc-500">None yet.</p> : (teamWfs[team.id] ?? []).map((wf) => (
                             <div key={wf.id}>
 <TeamWorkflowRunBox teamId={team.id} wfId={wf.id} />
@@ -717,15 +756,15 @@ return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</
               </div>
             ))}
             {team.role !== "member" ? <div className="mt-2 flex gap-2">
-              <select className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" value={shareId} onChange={(event) => setShareId(event.target.value)}>
+              <select aria-label={`Choose a workflow to share with ${team.name}`} className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" value={shareId} onChange={(event) => setShareId(event.target.value)}>
                 <option value="">Select one of your workflows…</option>
                 {myWorkflows.map((wf) => <option key={wf.id} value={wf.id}>{wf.name}</option>)}
               </select>
               <Btn disabled={busy || !shareId.trim()} onClick={() => { if (busy) return; const id = shareId.trim(); const wf = myWorkflows.find((row) => row.id === id); if (!wf) { setError("Pick one of your workflows first."); return; } void act(async () => { await apiFetch(`/api/account/teams/${team.id}/workflows/${id}`, { method: "PUT", body: JSON.stringify({ name: wf.name, description: wf.description, steps: wf.steps }) }); }); setShareId(""); }}>Share</Btn>
             </div> : null}
           </div>
-          <div className="mt-3 border-t border-zinc-100 pt-2 dark:border-zinc-800">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-zinc-400">Shared collections</p>
+          <div className="du-team-detail-block">
+            <div className="du-team-section-heading"><FolderOpen size={17} aria-hidden="true" /><div><h3>Shared collections</h3><p>Resources kept together</p></div></div>
             <p className="mt-1 text-[12px] text-zinc-500">Copying creates a new personal collection. If its copy name already exists, rename it first. If copying fails, inspect your collections before retrying.</p>
             {(teamCols[team.id] ?? []).length === 0 ? <p className="mt-1 text-[12px] text-zinc-500">None yet.</p> : (teamCols[team.id] ?? []).map((col) => {
               const k2 = `${team.id}/${col.id}`;
@@ -744,23 +783,21 @@ return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</
                   </div>
                 ))}
                 {team.role !== "member" ? <div className="mt-1 flex gap-1">
-                  <select className="rounded-lg border border-zinc-300 bg-transparent px-2 py-1 text-[12px] outline-none focus:border-emerald-500 dark:border-zinc-700" value={itemKinds[k2] ?? "tool"} onChange={(event) => setItemKinds({ ...itemKinds, [k2]: event.target.value })}>
+                  <select aria-label={`Item type for ${col.name}`} className="rounded-lg border border-zinc-300 bg-transparent px-2 py-1 text-[12px] outline-none focus:border-emerald-500 dark:border-zinc-700" value={itemKinds[k2] ?? "tool"} onChange={(event) => setItemKinds({ ...itemKinds, [k2]: event.target.value })}>
                     <option value="tool">tool</option><option value="toolkit">toolkit</option><option value="workflow">workflow</option><option value="integration">integration</option>
                   </select>
-                  <input className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1 text-[12px] outline-none focus:border-emerald-500 dark:border-zinc-700" placeholder="target id, e.g. base64.encode" value={itemTargets[k2] ?? ""} onChange={(event) => setItemTargets({ ...itemTargets, [k2]: event.target.value })} />
+                  <input aria-label={`Target ID for ${col.name}`} className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1 text-[12px] outline-none focus:border-emerald-500 dark:border-zinc-700" placeholder="target id, e.g. base64.encode" value={itemTargets[k2] ?? ""} onChange={(event) => setItemTargets({ ...itemTargets, [k2]: event.target.value })} />
                   <Btn disabled={busy || !(itemTargets[k2] ?? "").trim()} onClick={() => { if (busy) return; const target = (itemTargets[k2] ?? "").trim(); const kind = itemKinds[k2] ?? "tool"; void act(async () => { await apiFetch(`/api/account/teams/${team.id}/collections/${col.id}/items`, { method: "POST", body: JSON.stringify({ kind, targetId: target }) }); }); setItemTargets({ ...itemTargets, [k2]: "" }); }}>Add</Btn>
                 </div> : null}
               </div>;
             })}
             {team.role !== "member" ? <div className="mt-2 flex gap-2">
-              <input className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" placeholder="New shared collection name" value={colName} onChange={(event) => setColName(event.target.value)} />
+              <input aria-label={`New shared collection name for ${team.name}`} className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" placeholder="New shared collection name" value={colName} onChange={(event) => setColName(event.target.value)} />
               <Btn variant="primary" disabled={busy || !colName.trim()} onClick={() => { if (busy) return; const chosen = colName.trim(); const id = crypto.randomUUID(); void act(async () => { await apiFetch(`/api/account/teams/${team.id}/collections/${id}`, { method: "PUT", body: JSON.stringify({ name: chosen, description: "" }) }); }); setColName(""); }}>Create</Btn>
             </div> : null}
           </div>
-        </div>
-      ))}
-    </div>
-  </Panel>;
+        </section>)}
+  </div>;
 }
 
 function BillingSection() {
