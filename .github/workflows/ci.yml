@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, "arena/abe03837-devutils-test"]
+    branches: [master, "arena/abe03837-devutils-test", "arena/f527fb4a-devutils-test"]
   pull_request:
     branches: [master]
 
@@ -30,20 +30,6 @@ jobs:
 
   mysql-integration:
     runs-on: ubuntu-latest
-    services:
-      mysql:
-        # Avoid Docker Hub anonymous pull limits on shared GitHub runners.
-        image: public.ecr.aws/docker/library/mysql:8.4
-        env:
-          MYSQL_ROOT_PASSWORD: ci-only-password
-          MYSQL_DATABASE: devutils_ci_favorites
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-only-password"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,10 +37,40 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Start disposable MySQL 8.4
+        shell: bash
+        run: |
+          set -euo pipefail
+          image=""
+          # Public mirrors can be rate-limited. Keep the test mandatory and
+          # try alternate sources of the official image before failing.
+          for candidate in mirror.gcr.io/library/mysql:8.4 public.ecr.aws/docker/library/mysql:8.4 docker.io/library/mysql:8.4; do
+            echo "Trying $candidate"
+            if docker pull "$candidate"; then image="$candidate"; break; fi
+          done
+          if [ -z "$image" ]; then echo "All MySQL image registries failed" >&2; exit 1; fi
+          docker run -d --name devutils-ci-mysql \
+            -e MYSQL_ROOT_PASSWORD=ci-only-password \
+            -e MYSQL_ROOT_HOST='%' \
+            -e MYSQL_DATABASE=devutils_ci_favorites \
+            -p 127.0.0.1:33306:3306 "$image"
+          for attempt in $(seq 1 60); do
+            if docker exec devutils-ci-mysql mysqladmin ping -h 127.0.0.1 -uroot -pci-only-password --silent >/dev/null 2>&1; then
+              echo "MySQL is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs devutils-ci-mysql
+          exit 1
       - run: npm run test:mysql-integration
         env:
           DEVUTILS_DISPOSABLE_MYSQL: "yes"
           MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: "33306"
           MYSQL_DATABASE: devutils_ci_favorites
           MYSQL_USER: root
           MYSQL_PASSWORD: ci-only-password
+      - name: Clean up MySQL container
+        if: always()
+        run: docker rm -f devutils-ci-mysql || true
