@@ -1,5 +1,13 @@
 # Update Manifest — corrected release candidate
 
+## Team invitation and ownership quarantine — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/pages/account.tsx`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`. Added: `server/team-changes-unavailable.mjs`, `scripts/test-team-changes-unavailable.mjs`. No schema, dependency or environment changes. Deploy client and server together.
+- Deliberate availability change: authenticated invitation creation, invitation acceptance and ownership transfers now return 503 without database writes. Existing invitations are not modified; they cannot be accepted while quarantined, can expire, and managers can still list or revoke them. The UI states the unavailable actions and no longer offers their controls. Already dispatched requests from an old server cannot be canceled. Existing team data is not repaired by this change.
+- This is containment, not a transactional implementation or team launch approval. Re-enabling requires independently reviewed atomic database transitions with appropriate locking, authorization, invitation validity, capacity, concurrency and failure/recovery tests against real isolated Supabase accounts. Other team operations still require review, including direct membership and concurrent limits. The legacy `scripts/smoke-api-v1.mjs` expects these operations to succeed and is outdated; it also mutates accounts and must not be run against production.
+- HTTP tests exercise the unavailable handlers and fixture auth middleware; React tests cover unavailable controls. They do not exercise the real production middleware, provider, cross-account RLS or live concurrency. Not deployed.
+
+
 ## Team load errors — 2026-12-02
 
 - Modified: `src/pages/account.tsx`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`. No API, schema or dependency changes.

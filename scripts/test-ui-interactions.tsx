@@ -138,7 +138,7 @@ try {
       if ((path.endsWith("/members") && failMembers) || (path === "/api/account/teams/team-1/invitations" && failInvitations)) return new Response(JSON.stringify({ error: "unavailable" }), { status: 503 });
       const payload: Record<string, unknown> = path === "/api/account/teams" ? { teams: [{ id: "team-1", name: "Example team", role: manager ? "owner" : "member", memberCount: 1 }] }
         : path === "/api/account/teams/team-1/invitations" ? { invitations: [] }
-        : path === "/api/account/invitations" ? { invitations: [] }
+        : path === "/api/account/invitations" ? { invitations: manager ? [{ id: "invite-1", teamName: "Another team", role: "member" }] : [] }
         : path.endsWith("/workflows") ? { workflows: [] }
         : path.endsWith("/members") ? { members: [] }
         : path.endsWith("/collections") ? { collections: [] } : {};
@@ -158,6 +158,15 @@ try {
     const owner = render(<TeamsSection user={{ id: "test-user", planId: "team" } as any} />);
     await owner.findByRole("alert");
     assert.equal(owner.queryByText("No pending invitations."), null, "A failed invitation request must not look empty");
+    failInvitations = false;
+    fireEvent.click(owner.getByRole("button", { name: "Retry loading teams" }));
+    await owner.findByText("Example team");
+    assert.ok(owner.getByText("Ownership transfer temporarily unavailable"));
+    assert.ok(owner.getByText("Acceptance temporarily unavailable"));
+    assert.match(owner.getByText(/Creating and accepting invitations is temporarily unavailable/).textContent!, /revoked/);
+    assert.equal(owner.queryByRole("button", { name: "Accept" }), null);
+    assert.equal(owner.queryByRole("button", { name: "Transfer" }), null);
+    assert.equal(owner.queryByRole("button", { name: "Invite" }), null);
     cleanup();
     let resolveTeams!: (response: Response) => void;
     globalThis.fetch = (async () => new Promise<Response>(resolve => { resolveTeams = resolve; })) as typeof fetch;
