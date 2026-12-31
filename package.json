@@ -20,7 +20,8 @@
     "test:prelaunch-sql": "node scripts/test-prelaunch-sql.mjs",
     "test:ui-interactions": "tsx scripts/test-ui-interactions.tsx",
     "test:browser-ui": "node scripts/test-browser-ui.mjs",
-    "test:account-scope": "tsx scripts/test-account-scope.ts"
+    "test:account-scope": "tsx scripts/test-account-scope.ts",
+    "test:auth-sessions": "node scripts/test-auth-session-actions.mjs"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",

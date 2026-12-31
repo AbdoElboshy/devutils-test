@@ -348,6 +348,39 @@ try {
     (platform.auth as any).subscribe = subscribe;
     cleanup();
   }
+  const { SettingsSection } = await import("../src/pages/account");
+  const previousSession = platform.auth.getSession;
+  const previousUpdatePassword = platform.auth.updatePassword;
+  const previousSignOut = platform.auth.signOut;
+  const previousSubscribeForSettings = platform.auth.subscribe;
+  const enabledBeforeSettings = platform.auth.enabled;
+  let destination = "";
+  try {
+    (platform.auth as any).enabled = true;
+    (platform.auth as any).subscribe = (listener: (value: unknown) => void) => { listener({ id: "u", email: "u@example.invalid", emailVerified: true }); return () => {}; };
+    (platform.auth as any).getSession = async () => null;
+    (platform.auth as any).signOut = async () => { throw new Error("Could not confirm sign-out."); };
+    (platform.auth as any).updatePassword = async () => ({ allSessionsRevoked: false });
+    const settings = render(<PlatformAuthProvider><SettingsSection profile={null} onNav={(path) => { destination = path; }} /></PlatformAuthProvider>);
+    fireEvent.click(settings.getByRole("button", { name: "Revoke other sessions" }));
+    await settings.findByText("Could not confirm sign-out.");
+    fireEvent.change(settings.getByLabelText("New password"), { target: { value: "StrongPassword1!" } });
+    fireEvent.change(settings.getByLabelText("Confirm new password"), { target: { value: "StrongPassword1!" } });
+    fireEvent.click(settings.getByRole("button", { name: "Update password" }));
+    await waitFor(() => assert.equal(destination, "/login"));
+    cleanup();
+    // sessionStorage is intentionally absent in this jsdom global: the notice
+    // must survive navigation in memory, including StrictMode effects.
+    const login = render(<React.StrictMode><PlatformAuthProvider><AuthPage mode="login" onNav={() => {}} /></PlatformAuthProvider></React.StrictMode>);
+    await login.findByText(/sign-out of other sessions could not be confirmed/);
+  } finally {
+    (platform.auth as any).enabled = enabledBeforeSettings;
+    (platform.auth as any).subscribe = previousSubscribeForSettings;
+    (platform.auth as any).getSession = previousSession;
+    (platform.auth as any).updatePassword = previousUpdatePassword;
+    (platform.auth as any).signOut = previousSignOut;
+    cleanup();
+  }
   const { PresetControl } = await import("../src/components/presets");
   const previousPresetSubscribe = platform.presets.subscribe;
   const previousPresetSave = platform.presets.save;

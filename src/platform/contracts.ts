@@ -30,7 +30,7 @@ export interface AuthProvider {
   signInWithPassword(input: { email: string; password: string; remember: boolean }): Promise<User>;
   signOut(scope?: "local" | "global" | "others"): Promise<void>;
   requestPasswordReset(email: string, redirectTo: string): Promise<void>;
-  updatePassword(password: string): Promise<void>;
+  updatePassword(password: string): Promise<{ allSessionsRevoked: boolean }>;
   updateEmail(email: string): Promise<void>;
   updateProfileMetadata(input: { displayName: string; avatarUrl?: string }): Promise<void>;
   resendVerification(email: string, redirectTo: string): Promise<void>;

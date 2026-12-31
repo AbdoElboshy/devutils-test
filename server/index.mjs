@@ -1,3 +1,4 @@
+import { createSessionActions } from "./auth-session-actions.mjs";
 import { mountBillingUnavailable } from "./billing-unavailable.mjs";
 import { readSiteTheme, writeSiteTheme, isSiteTheme } from "./site-theme.mjs";
 import { mountApiV1, createGatewayStats, normalizePlanId, normalizeWorkflowSteps, planAllowsTeams, withinMemberLimit, canRemoveMember, canManageTeamWorkflows, checkMonthlyQuota, apiV1ErrorStatus, API_V1_PLAN_LIMITS, getExecuteOperation } from "./api-v1.mjs";
@@ -401,19 +402,13 @@ app.get("/api/auth/session", requireSession, (req, res) => {
   });
 });
 
-app.post("/api/auth/logout", authLimit, requireOrigin, requireCsrf, requireSession, async (req, res) => {
-  try {
-    const scope = ["local", "global", "others"].includes(req.body?.scope) ? req.body.scope : "local";
-    const scoped = supabase(process.env.SUPABASE_PUBLISHABLE_KEY);
-    await scoped.auth.setSession({ access_token: req.devutils.access, refresh_token: req.devutils.refresh });
-    await scoped.auth.signOut({ scope });
-    if (scope !== "others") clearSessionCookies(res);
-    res.json({ ok: true });
-  } catch (error) {
-    clearSessionCookies(res);
-    sendError(res, error, "Logout failed.");
-  }
+const sessionActions = createSessionActions({
+  createScopedClient: () => supabase(process.env.SUPABASE_PUBLISHABLE_KEY),
+  clearSessionCookies,
+  sendError,
+  audit,
 });
+app.post("/api/auth/logout", authLimit, requireOrigin, requireCsrf, requireSession, sessionActions.logout);
 
 app.post("/api/auth/forgot", authLimit, requireOrigin, requireCsrf, async (req, res) => {
   const email = String(req.body?.email ?? "").trim().toLowerCase();
@@ -449,22 +444,7 @@ app.get("/api/auth/confirm", authLimit, async (req, res) => {
   }
 });
 
-app.post("/api/auth/password", authLimit, requireOrigin, requireCsrf, requireSession, async (req, res) => {
-  try {
-    const password = String(req.body?.password ?? "");
-    if (password.length < 10) return res.status(400).json({ error: "Password must contain at least 10 characters." });
-    const scoped = supabase(process.env.SUPABASE_PUBLISHABLE_KEY);
-    await scoped.auth.setSession({ access_token: req.devutils.access, refresh_token: req.devutils.refresh });
-    const result = await scoped.auth.updateUser({ password });
-    if (result.error) throw result.error;
-    await audit(req.devutils.user.id, "password_changed", {});
-    await scoped.auth.signOut({ scope: "global" });
-    clearSessionCookies(res);
-    res.json({ ok: true, reauthenticationRequired: true });
-  } catch (error) {
-    sendError(res, error, "Password update failed.");
-  }
-});
+app.post("/api/auth/password", authLimit, requireOrigin, requireCsrf, requireSession, sessionActions.changePassword);
 
 app.post("/api/auth/email", authLimit, requireOrigin, requireCsrf, requireSession, async (req, res) => {
   try {

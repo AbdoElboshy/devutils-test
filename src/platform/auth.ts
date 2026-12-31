@@ -14,7 +14,7 @@ export class AnonymousAuthProvider implements AuthProvider {
   async signInWithPassword(_input: { email: string; password: string; remember: boolean }): Promise<User> { return unavailable(); }
   async signOut(_scope?: "local" | "global" | "others"): Promise<void> { /* no anonymous session */ }
   async requestPasswordReset(_email: string, _redirectTo: string): Promise<void> { return unavailable(); }
-  async updatePassword(_password: string): Promise<void> { return unavailable(); }
+  async updatePassword(_password: string): Promise<{ allSessionsRevoked: boolean }> { return unavailable(); }
   async updateEmail(_email: string): Promise<void> { return unavailable(); }
   async updateProfileMetadata(_input: { displayName: string; avatarUrl?: string }): Promise<void> { return unavailable(); }
   async resendVerification(_email: string, _redirectTo: string): Promise<void> { return unavailable(); }
@@ -75,7 +75,7 @@ export class HttpAuthProvider implements AuthProvider {
   async signInWithPassword(input: { email: string; password: string; remember: boolean }): Promise<User> { const result = await apiFetch<{ user: User }>("/api/auth/login", { method: "POST", body: JSON.stringify(input) }); this.emit(result.user); this.changed(); return result.user; }
   async signOut(scope: "local" | "global" | "others" = "local"): Promise<void> { await apiFetch("/api/auth/logout", { method: "POST", body: JSON.stringify({ scope }) }); if (scope !== "others") this.emit(null); this.changed(); }
   async requestPasswordReset(email: string, _redirectTo: string): Promise<void> { await apiFetch("/api/auth/forgot", { method: "POST", body: JSON.stringify({ email }) }); }
-  async updatePassword(password: string): Promise<void> { await apiFetch("/api/auth/password", { method: "POST", body: JSON.stringify({ password }) }); this.emit(null); this.changed(); }
+  async updatePassword(password: string): Promise<{ allSessionsRevoked: boolean }> { const result = await apiFetch<{ allSessionsRevoked?: boolean }>("/api/auth/password", { method: "POST", body: JSON.stringify({ password }) }); this.emit(null); this.changed(); return { allSessionsRevoked: result.allSessionsRevoked === true }; }
   async updateEmail(email: string): Promise<void> { await apiFetch("/api/auth/email", { method: "POST", body: JSON.stringify({ email }) }); }
   async updateProfileMetadata(input: { displayName: string; avatarUrl?: string }): Promise<void> { await apiFetch("/api/auth/metadata", { method: "POST", body: JSON.stringify(input) }); void this.refreshListeners(false); this.changed(); }
   async resendVerification(email: string, _redirectTo: string): Promise<void> { await apiFetch("/api/auth/resend", { method: "POST", body: JSON.stringify({ email }) }); }

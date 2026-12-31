@@ -43,7 +43,7 @@ export function usePreferenceStorage<T>(key: "du:theme", initial: T): [T, (v: T 
   return [val, set];
 }
 
-function reportSaveError(cause: unknown) {
+export function reportSaveError(cause: unknown) {
   const message = cause instanceof Error ? cause.message : "Could not update saved data. Please try again.";
   window.dispatchEvent(new CustomEvent("du:save-error", { detail: message }));
 }

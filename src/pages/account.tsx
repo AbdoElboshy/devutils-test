@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState, type ReactNode, useRef } from "react"
 import { AlertTriangle, Bookmark, Download, FolderOpen, Gauge, KeyRound, LogOut, Pin, Settings, Shield, Star, Trash2, Upload, UserRound, Users, Workflow as WorkflowIcon , Loader2, Camera} from "lucide-react";
 import { platform, type ApiKeyMetadata, type AuditLog, type Collection, type CollectionItem, type Favorite, type PinnedTool, type Profile, type SavedPreset, type SavedWorkflow, type UsageSummary, type User } from "../platform";
 import { useAuth } from "../platform/auth-context";
+import { setAuthNotice } from "../platform/auth-notice";
 import { TOOL_MAP, type Tool } from "../lib/registry";
 import { WORKFLOW_TEMPLATES } from "../data/workflows";
 import { INTEGRATIONS } from "../data/integrations";
-import { Btn, Check, ErrorCallout, Field, Panel, Select, Stat, TextInput, setThemePreference } from "../components/ui";
+import { Btn, Check, ErrorCallout, Field, Panel, Select, Stat, TextInput, setThemePreference, reportSaveError } from "../components/ui";
 import { AccountUnavailable } from "./auth";
 import { cn } from "../utils/cn";
 import { getPrivacyPreferences, setPrivacyPreferences } from "../platform/privacy";
@@ -102,7 +103,7 @@ if (!auth.enabled) return <AccountUnavailable onNav={onNav} />;
     <div className="mx-auto w-full max-w-6xl px-4 pb-20 pt-7 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><p className="text-[12px] font-bold uppercase tracking-wide text-emerald-600">Account</p><h1 className="mt-1 text-2xl font-extrabold tracking-tight">{sections.find((item) => item.id === section)?.label ?? section.replace(/-/g, " ")}</h1></div>
-        <div className="flex items-center gap-2"><span className="hidden text-right sm:block"><span className="block text-[12.5px] font-semibold">{auth.user.displayName || auth.user.email}</span></span><Btn variant="ghost" onClick={() => { void auth.signOut().then(() => onNav("/")); }}><LogOut size={14} /> Sign out</Btn></div>
+        <div className="flex items-center gap-2"><span className="hidden text-right sm:block"><span className="block text-[12.5px] font-semibold">{auth.user.displayName || auth.user.email}</span></span><Btn variant="ghost" onClick={() => { void auth.signOut().then(() => onNav("/")).catch(reportSaveError); }}><LogOut size={14} /> Sign out</Btn></div>
       </div>
       <div className="mt-5 grid gap-5 lg:grid-cols-[190px_1fr]">
         <nav className="flex gap-1 overflow-x-auto pb-1 lg:block lg:space-y-1" aria-label="Account navigation">
@@ -710,7 +711,7 @@ function BillingSection() {
   return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Billing unavailable</h2><p className="mt-2 text-[13px] text-zinc-500">Paid plans and online checkout are not available.</p></Panel>;
 }
 
-function SettingsSection({ profile, onNav }: { profile: Profile | null; onNav: (route: string) => void }) {
+export function SettingsSection({ profile, onNav }: { profile: Profile | null; onNav: (route: string) => void }) {
   const auth = useAuth();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -726,12 +727,10 @@ function SettingsSection({ profile, onNav }: { profile: Profile | null; onNav: (
     if (password.length < 10 || password !== confirmPassword) { setMessage("Use at least 10 characters and make both passwords match."); return; }
     setBusy(true);
     try {
-      await platform.auth.updatePassword(password);
+      const result = await platform.auth.updatePassword(password);
       setPassword(""); setConfirmPassword("");
-      // The gateway revokes all sessions after a password change, so the current
-      // session is no longer valid. Route to login with a clear notice instead of
-      // leaving the user on an account page whose next request would 401.
-      try { sessionStorage.setItem("du:auth:notice", "Password updated. All sessions were signed out for security — sign in again."); } catch { /* private mode */ }
+      const notice = result.allSessionsRevoked ? "Password updated. Sign in with your new password. Existing access tokens may remain valid until they expire." : "Password updated, but sign-out of other sessions could not be confirmed. Sign in and review your sessions.";
+      setAuthNotice(notice);
       onNav("/login");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Password update failed."); }
     finally { setBusy(false); }
@@ -824,9 +823,9 @@ function SettingsSection({ profile, onNav }: { profile: Profile | null; onNav: (
     <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Appearance</h2><Field label="Theme" className="mt-3"><Select value={theme} onChange={(event) => setTheme(event.target.value as typeof theme)}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></Select></Field></Panel>
     <Panel className="p-5"><div className="flex items-center justify-between gap-2"><h2 className="text-[14px] font-extrabold">Security and sessions</h2><span className={`rounded-full px-2 py-1 text-[10.5px] font-semibold ${auth.user?.emailVerified ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>{auth.user?.emailVerified ? "Email verified" : "Verification required"}</span></div>
       {session && <div className="mt-3 grid gap-2 sm:grid-cols-2"><Stat label="Current session started" value={session.createdAt ? new Date(session.createdAt).toLocaleString() : "Unknown"} /><Stat label="Access token expires" value={session.expiresAt ? new Date(session.expiresAt).toLocaleString() : "Managed automatically"} /></div>}
-      <div className="mt-3 flex flex-wrap gap-2"><Btn onClick={() => { void auth.signOut("others").then(() => setMessage("Other sessions revoked.")); }}>Revoke other sessions</Btn><Btn variant="danger" onClick={() => { void auth.signOut("global").then(() => onNav("/")); }}>Sign out all devices</Btn></div>
-      <div className="mt-5 border-t border-zinc-200 pt-4 dark:border-zinc-800"><p className="text-[13px] font-bold">Change password</p><div className="mt-2 grid gap-2 sm:grid-cols-2"><TextInput type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="New password" /><TextInput type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Confirm password" /></div><Btn className="mt-2" onClick={changePassword} disabled={busy}>{busy ? "Updating…" : "Update password"}</Btn></div>
-      {message && <p className="mt-3 text-[12.5px] text-emerald-600">{message}</p>}
+      <div className="mt-3 flex flex-wrap gap-2"><Btn onClick={() => { void auth.signOut("others").then(() => setMessage("Other sessions were signed out. Existing access tokens may remain valid until they expire.")).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not confirm sign-out.")); }}>Revoke other sessions</Btn><Btn variant="danger" onClick={() => { void auth.signOut("global").then(() => onNav("/")).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not confirm sign-out.")); }}>Sign out all devices</Btn></div>
+      <div className="mt-5 border-t border-zinc-200 pt-4 dark:border-zinc-800"><p className="text-[13px] font-bold">Change password</p><div className="mt-2 grid gap-2 sm:grid-cols-2"><TextInput aria-label="New password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="New password" /><TextInput aria-label="Confirm new password" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Confirm password" /></div><Btn className="mt-2" onClick={changePassword} disabled={busy}>{busy ? "Updating…" : "Update password"}</Btn></div>
+      {message && <p role="status" className="mt-3 text-[12.5px] text-zinc-700 dark:text-zinc-300">{message}</p>}
     </Panel>
     <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Privacy</h2><p className="mt-1 text-[13px] leading-relaxed text-zinc-500">Sensitive tool input is never synced. Account storage includes IDs, safe preset configuration, workflow definitions and privacy-safe usage counts only.</p><div className="mt-3 flex flex-wrap gap-2"><Check label="Remember recent tool IDs" checked={privacy.recentHistory} onChange={(value) => setPrivacy({ ...privacy, recentHistory: value })} /><Check label="Allow privacy-safe product analytics if configured" checked={privacy.analytics} onChange={(value) => setPrivacy({ ...privacy, analytics: value })} /></div><p className="mt-2 text-[12px] text-zinc-400">No analytics provider is currently configured. This preference never permits tool inputs to be collected.</p><Btn className="mt-3" onClick={() => { void savePreferences(); }}>Save preferences</Btn><Btn variant="ghost" className="mt-3" onClick={() => { void platform.recentTools.clear().then(() => setMessage("Recent tool IDs cleared.")).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not clear recent tools.")); }}>Clear recent tool IDs</Btn></Panel>
         <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Data portability</h2><p className="mt-1 text-[13px] leading-relaxed text-zinc-500">Export your favorites, workflows, presets, pinned tools and collections as JSON, or import a previous export. Tool inputs are never included.</p>

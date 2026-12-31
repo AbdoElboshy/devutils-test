@@ -1,6 +1,13 @@
 # Update Manifest — corrected release candidate
 
 
+## Session revocation and password-change outcomes — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/platform/contracts.ts`, `src/platform/auth.ts`, `src/pages/auth.tsx`, `src/pages/account.tsx`, `src/components/chrome.tsx`, `src/components/ui.tsx`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`. Added: `server/auth-session-actions.mjs`, `src/platform/auth-notice.ts`, `scripts/test-auth-session-actions.mjs`. No deleted files, dependencies, database schema or environment changes. The password endpoint now returns `allSessionsRevoked` in addition to its existing fields; deploy server and client together.
+- Logout checks Supabase `setSession` and `signOut` error results instead of reporting success when the provider reports failure. After a confirmed password change the gateway returns a partial result if global sign-out cannot be confirmed, clears this browser's session cookies, and avoids incorrectly reporting that the password change failed. Login shows the warning even when sessionStorage is blocked. Sign-out UI errors are surfaced and messages acknowledge existing access tokens may remain valid until expiry.
+- Local HTTP tests inject a fake auth provider and cover successful/failed logout, password update, failed global sign-out and audit errors. React tests cover warning display and storage fallback. Existing authentication middleware, real Supabase semantics, actual multi-device session invalidation and delivery remain unverified by these mocks; perform controlled real-account testing before production release. Not deployed.
+
+
 ## Account-switch stale response protection — 2026-12-02
 
 - Modified: `.github/workflows/ci.yml`, `package.json`, `src/App.tsx`, `src/components/presets.tsx`, `src/components/ui.tsx`, `src/pages/account.tsx`, `src/pages/workflows.tsx`, `src/platform/adaptive-repositories.ts`, `src/platform/http-repositories.ts`, `src/platform/http.ts`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`. Added: `scripts/test-account-scope.ts`. No deleted files, dependency, database, server API or environment changes.
