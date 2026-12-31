@@ -1,5 +1,13 @@
 # Update Manifest — corrected release candidate
 
+## Appearance and privacy preference feedback — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/platform/contracts.ts`, `src/platform/http-repositories.ts`, `src/platform/privacy.ts`, `src/components/ui.tsx`, `src/pages/account.tsx`, `scripts/test-account-delete-ui.tsx`, `UPDATE_MANIFEST.md`. Added: `server/profile-theme.mjs`, `scripts/test-profile-theme.mjs`, `scripts/test-settings-preferences.tsx`. No dependency or schema changes; client and server must be deployed together.
+- Account theme updates now touch only theme/timestamp on the authenticated user's existing profile rather than upserting stale profile fields. The endpoint validates expected account identity; absent profiles return 404 rather than being created. Local theme changes notify the rest of the UI. Browser storage or account update failures are reported separately and an observed account switch stops retries.
+- If privacy preference storage fails, the chosen values remain active in this tab's memory and the UI warns they may reset on reload. Privacy copy no longer claims that saved workflow/preset configuration cannot contain sensitive information. Local privacy settings are not account-synced.
+- Mock HTTP/UI tests cover identity mismatch, update field isolation, storage failure, partial remote failure and session change during CSRF retry. Synthetic Chromium smoke passed 72 route/viewport/theme combinations with limited axe checks on four routes; it does not cover the settings journey. An already-dispatched request may complete. Real provider RLS, cross-tab behavior, and storage persistence remain unverified. Not deployed.
+
+
 ## Account deletion identity check — 2026-12-02
 
 - Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/platform/auth.ts`, `src/platform/contracts.ts`, `src/pages/account.tsx`, `UPDATE_MANIFEST.md`. Added: `server/account-delete.mjs`, `scripts/test-account-delete.mjs`, `scripts/test-account-delete-ui.tsx`. No dependency or schema changes; deploy client and server together.

@@ -33,7 +33,8 @@
     "test:team-invitations": "node scripts/test-team-invitations-list.mjs",
     "test:team-create": "node scripts/test-team-create.mjs",
     "test:profile-scope": "tsx scripts/test-profile-scope.tsx",
-    "test:account-delete": "node scripts/test-account-delete.mjs && tsx scripts/test-account-delete-ui.tsx"
+    "test:account-delete": "node scripts/test-account-delete.mjs && tsx scripts/test-account-delete-ui.tsx",
+    "test:settings-preferences": "node scripts/test-profile-theme.mjs && tsx scripts/test-settings-preferences.tsx"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",

@@ -1,3 +1,4 @@
+import { createProfileThemeUpdate } from "./profile-theme.mjs";
 import { createAccountDeletion } from "./account-delete.mjs";
 import { createTeam } from "./team-create.mjs";
 import { createMyTeamInvitationsList } from "./team-invitations-list.mjs";
@@ -532,6 +533,8 @@ app.put("/api/account/profile", async (req, res) => {
   await audit(req.devutils.user.id, "profile_updated", {});
   res.json(row);
 });
+
+app.put("/api/account/profile/theme", createProfileThemeUpdate({ userDb }));
 
 app.get("/api/account/favorites", async (req, res) => {
   const r = await userDb(req.devutils.access).from("favorites").select("id,kind,target_id,created_at").order("created_at", { ascending: false });

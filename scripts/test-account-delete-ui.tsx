@@ -35,7 +35,7 @@ try {
   await act(async () => { releaseCsrf(json({ token: "fixture" })); });
   assert.equal(deletions.length, 0, "Session change during CSRF prevents deletion dispatch");
   assert.equal(destination, "");
-  await view.findByText(/Your session changed/);
+  await view.findByText(/Check the original account before retrying/);
   cleanup();
 
   let releaseDelete!: (r: Response) => void;

@@ -775,6 +775,9 @@ export function SettingsSection({ profile, onNav }: { profile: Profile | null; o
   const [deleteError, setDeleteError] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteSessionChanged, setDeleteSessionChanged] = useState(false);
+  const [preferenceMessage, setPreferenceMessage] = useState("");
+  const [preferenceBusy, setPreferenceBusy] = useState(false);
+  const preferenceInFlight = useRef(false);
   const deleteInFlight = useRef(false);
   const deleteScope = useRef<{ active: boolean; id: string } | null>(null);
   useEffect(() => {
@@ -783,7 +786,7 @@ export function SettingsSection({ profile, onNav }: { profile: Profile | null; o
     const scope = { active: true, id };
     deleteScope.current = scope;
     const stop = platform.auth.subscribe(user => {
-      if (scope.active && user?.id !== scope.id) { scope.active = false; setDeleteSessionChanged(true); setDeleteBusy(false); }
+      if (scope.active && user?.id !== scope.id) { scope.active = false; setDeleteSessionChanged(true); setDeleteBusy(false); setPreferenceBusy(false); }
     });
     return () => { scope.active = false; stop(); };
   }, [auth.user?.id]);
@@ -867,11 +870,24 @@ export function SettingsSection({ profile, onNav }: { profile: Profile | null; o
   };
 
   const savePreferences = async () => {
-    setPrivacyPreferences(privacy);
-    try { localStorage.setItem("du:theme", JSON.stringify(theme)); } catch { /* noop */ }
+    const scope = deleteScope.current;
+    if (preferenceInFlight.current || !scope?.active || deleteSessionChanged) return;
+    const check = () => { if (!scope.active || deleteScope.current !== scope) throw new Error("Account changed. Check your settings before retrying."); };
+    preferenceInFlight.current = true; setPreferenceBusy(true); setPreferenceMessage("");
+    const privacySaved = setPrivacyPreferences(privacy);
+    const themeSaved = setThemePreference(theme);
     document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches));
-    if (profile && platform.profile) await platform.profile.save({ ...profile, theme });
-    setMessage("Appearance and privacy preferences saved.");
+    const warnings: string[] = [];
+    if (!privacySaved) warnings.push("Privacy preferences could not be saved to browser storage; they apply in this tab only until it closes or reloads.");
+    if (!themeSaved) warnings.push("The browser could not persist the theme; its local appearance may reset on reload.");
+    try {
+      check();
+      if (profile && platform.profile) { await platform.profile.saveTheme(theme, scope.id, check); check(); }
+      else warnings.push("Account theme was not saved because the profile is unavailable.");
+      if (scope.active && deleteScope.current === scope) setPreferenceMessage(warnings.length ? warnings.join(" ") : "Appearance and privacy preferences saved.");
+    } catch (cause) {
+      if (scope.active && deleteScope.current === scope) setPreferenceMessage([...warnings, `The account theme could not be confirmed. Local changes may already have applied. ${cause instanceof Error ? cause.message : ""}`].join(" "));
+    } finally { preferenceInFlight.current = false; if (scope.active && deleteScope.current === scope) setPreferenceBusy(false); }
   };
   return <div className="space-y-4">
     <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Appearance</h2><Field label="Theme" className="mt-3"><Select value={theme} onChange={(event) => setTheme(event.target.value as typeof theme)}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></Select></Field></Panel>
@@ -881,7 +897,7 @@ export function SettingsSection({ profile, onNav }: { profile: Profile | null; o
       <div className="mt-5 border-t border-zinc-200 pt-4 dark:border-zinc-800"><p className="text-[13px] font-bold">Change password</p><div className="mt-2 grid gap-2 sm:grid-cols-2"><TextInput aria-label="New password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="New password" /><TextInput aria-label="Confirm new password" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Confirm password" /></div><Btn className="mt-2" onClick={changePassword} disabled={busy}>{busy ? "Updating…" : "Update password"}</Btn></div>
       {message && <p role="status" className="mt-3 text-[12.5px] text-zinc-700 dark:text-zinc-300">{message}</p>}
     </Panel>
-    <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Privacy</h2><p className="mt-1 text-[13px] leading-relaxed text-zinc-500">Sensitive tool input is never synced. Account storage includes IDs, safe preset configuration, workflow definitions and privacy-safe usage counts only.</p><div className="mt-3 flex flex-wrap gap-2"><Check label="Remember recent tool IDs" checked={privacy.recentHistory} onChange={(value) => setPrivacy({ ...privacy, recentHistory: value })} /><Check label="Allow privacy-safe product analytics if configured" checked={privacy.analytics} onChange={(value) => setPrivacy({ ...privacy, analytics: value })} /></div><p className="mt-2 text-[12px] text-zinc-400">No analytics provider is currently configured. This preference never permits tool inputs to be collected.</p><Btn className="mt-3" onClick={() => { void savePreferences(); }}>Save preferences</Btn><Btn variant="ghost" className="mt-3" onClick={() => { void platform.recentTools.clear().then(() => setMessage("Recent tool IDs cleared.")).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not clear recent tools.")); }}>Clear recent tool IDs</Btn></Panel>
+    <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Privacy</h2><p className="mt-1 text-[13px] leading-relaxed text-zinc-500">Account storage can include workflow definitions, preset configuration, IDs and usage counts. Workflow and preset configuration may contain sensitive information; review it before saving or exporting.</p><div className="mt-3 flex flex-wrap gap-2"><Check label="Remember recent tool IDs" checked={privacy.recentHistory} onChange={(value) => setPrivacy({ ...privacy, recentHistory: value })} /><Check label="Allow privacy-safe product analytics if configured" checked={privacy.analytics} onChange={(value) => setPrivacy({ ...privacy, analytics: value })} /></div><p className="mt-2 text-[12px] text-zinc-400">Privacy preferences are stored in this browser. Check any configured analytics provider before sharing sensitive information.</p><Btn className="mt-3" disabled={preferenceBusy || deleteSessionChanged} onClick={() => { void savePreferences(); }}>{preferenceBusy ? "Saving preferences…" : "Save preferences"}</Btn>{deleteSessionChanged && <p role="status" className="mt-2 text-[12px] text-red-700 dark:text-red-300">Your session changed. Reload your account settings before saving again.</p>}{preferenceMessage && <p role="status" className="mt-2 text-[12px] text-zinc-700 dark:text-zinc-300">{preferenceMessage}</p>}<Btn variant="ghost" className="mt-3" onClick={() => { void platform.recentTools.clear().then(() => setMessage("Recent tool IDs cleared.")).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not clear recent tools.")); }}>Clear recent tool IDs</Btn></Panel>
         <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Data portability</h2><p className="mt-1 text-[13px] leading-relaxed text-zinc-500">Export your favorites, workflows, presets, pinned tools and collections as JSON, or import a previous export. Workflow and preset configuration can contain sensitive information; protect the exported file.</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Btn disabled={portBusy} onClick={() => { void exportData(); }}><Download size={13} /> {portBusy ? "Working…" : "Export data"}</Btn>

@@ -41,6 +41,7 @@ export interface AuthProvider {
 export interface ProfileRepository {
   get(userId: string): Promise<Profile | null>;
   save(profile: Profile, beforeSend?: () => void): Promise<Profile>;
+  saveTheme(theme: "light" | "dark" | "system", expectedUserId: string, beforeSend?: () => void): Promise<void>;
 }
 
 export interface SessionRepository {
