@@ -31,16 +31,17 @@ export interface AuthProvider {
   signOut(scope?: "local" | "global" | "others"): Promise<void>;
   requestPasswordReset(email: string, redirectTo: string): Promise<void>;
   updatePassword(password: string): Promise<{ allSessionsRevoked: boolean }>;
-  updateEmail(email: string): Promise<void>;
-  updateProfileMetadata(input: { displayName: string; avatarUrl?: string }): Promise<void>;
+  updateEmail(email: string, beforeSend?: () => void): Promise<void>;
+  updateProfileMetadata(input: { displayName: string; avatarUrl?: string }, beforeSend?: () => void): Promise<void>;
   resendVerification(email: string, redirectTo: string): Promise<void>;
-  deleteAccount(): Promise<void>;
+  deleteAccount(expectedUserId: string, beforeSend?: () => void): Promise<void>;
   subscribe(listener: (user: User | null) => void): Unsubscribe;
 }
 
 export interface ProfileRepository {
   get(userId: string): Promise<Profile | null>;
-  save(profile: Profile): Promise<Profile>;
+  save(profile: Profile, beforeSend?: () => void): Promise<Profile>;
+  saveTheme(theme: "light" | "dark" | "system", expectedUserId: string, beforeSend?: () => void): Promise<void>;
 }
 
 export interface SessionRepository {

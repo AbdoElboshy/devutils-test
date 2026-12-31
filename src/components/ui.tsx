@@ -11,8 +11,10 @@ import { cn } from "../utils/cn";
 /* ---------- hooks ---------- */
 
 export function setThemePreference(value: "light" | "dark" | "system") {
-  try { localStorage.setItem("du:theme", JSON.stringify(value)); } catch { /* storage unavailable */ }
+  let persisted = true;
+  try { localStorage.setItem("du:theme", JSON.stringify(value)); } catch { persisted = false; }
   window.dispatchEvent(new CustomEvent("du:theme-preference", { detail: value }));
+  return persisted;
 }
 
 export function usePreferenceStorage<T>(key: "du:theme", initial: T): [T, (v: T | ((p: T) => T)) => void] {

@@ -138,7 +138,7 @@ try {
       if (path === "/api/auth/csrf") return new Response(JSON.stringify({ token: "team-fixture-csrf" }), { status: 200 });
       if (path === "/api/account/teams" && init?.method === "POST") return new Response(JSON.stringify({ error: "Team creation could not be confirmed. Team reference: fixture-id. Check your teams and contact support before retrying; an incomplete team may exist." }), { status: 503 });
       if ((path.endsWith("/members") && failMembers) || (path === "/api/account/teams/team-1/invitations" && failInvitations)) return new Response(JSON.stringify({ error: "unavailable" }), { status: 503 });
-      const payload: Record<string, unknown> = path === "/api/account/teams" ? { teams: [{ id: "team-1", name: "Example team", role: manager ? "owner" : "member", memberCount: 1 }] }
+      const payload: Record<string, unknown> = path === "/api/account/teams" ? { teams: [{ id: "team-1", name: "Example team", role: manager ? "owner" : "member", memberCount: 1 }, ...(manager ? [{ id: "team-2", name: "Operations", role: "member", memberCount: 2 }] : [])] }
         : path === "/api/account/teams/team-1/invitations" ? { invitations: [] }
         : path === "/api/account/invitations" ? { invitations: manager ? [{ id: "invite-1", teamName: "Another team", role: "member" }] : [] }
         : path.endsWith("/workflows") ? { workflows: [] }
@@ -154,6 +154,12 @@ try {
     failMembers = false;
     fireEvent.click(team.getByRole("button", { name: "Retry loading teams" }));
     await team.findByText("Example team");
+    assert.equal(team.queryByText("Shared collections"), null, "Details are closed until a team is selected");
+    fireEvent.click(team.getByRole("button", { name: /Example team.*Open workspace/ }));
+    assert.ok(team.getByRole("heading", { name: "Example team" }));
+    assert.equal(team.queryByLabelText("Add member email to Example team"), null, "Members cannot see manager actions");
+    fireEvent.click(team.getByRole("button", { name: "All teams" }));
+    assert.equal(document.activeElement, team.getByRole("button", { name: /Example team.*Open workspace/ }));
     assert.equal(fetchedPaths.includes("/api/account/teams/team-1/invitations"), false, "Members do not request manager-only invitations");
     cleanup();
     manager = true; failInvitations = true;
@@ -163,12 +169,25 @@ try {
     failInvitations = false;
     fireEvent.click(owner.getByRole("button", { name: "Retry loading teams" }));
     await owner.findByText("Example team");
+    assert.ok(owner.getByRole("button", { name: /Operations.*Open workspace/ }));
+    assert.ok(owner.getByText(/Acceptance temporarily unavailable/));
+    assert.equal(owner.queryByText("Shared collections"), null);
+    fireEvent.click(owner.getByRole("button", { name: /Example team.*Open workspace/ }));
+    assert.equal(document.activeElement, owner.getByRole("heading", { name: "Example team" }));
+    fireEvent.change(owner.getByLabelText("Add member email to Example team"), { target: { value: "test@example.invalid" } });
+    fireEvent.click(owner.getByRole("button", { name: "All teams" }));
+    assert.equal(document.activeElement, owner.getByRole("button", { name: /Example team.*Open workspace/ }));
+    fireEvent.click(owner.getByRole("button", { name: /Operations.*Open workspace/ }));
+    assert.equal(owner.queryByLabelText("Add member email to Operations"), null);
+    fireEvent.click(owner.getByRole("button", { name: "All teams" }));
+    fireEvent.click(owner.getByRole("button", { name: /Example team.*Open workspace/ }));
+    assert.equal((owner.getByLabelText("Add member email to Example team") as HTMLInputElement).value, "", "Team-specific draft is cleared when navigating");
     assert.ok(owner.getByText("Ownership transfer temporarily unavailable"));
-    assert.ok(owner.getByText("Acceptance temporarily unavailable"));
     assert.match(owner.getByText(/Creating and accepting invitations is temporarily unavailable/).textContent!, /revoked/);
     assert.equal(owner.queryByRole("button", { name: "Accept" }), null);
     assert.equal(owner.queryByRole("button", { name: "Transfer" }), null);
     assert.equal(owner.queryByRole("button", { name: "Invite" }), null);
+    fireEvent.click(owner.getByRole("button", { name: "All teams" }));
     fireEvent.change(owner.getByLabelText("New team name"), { target: { value: "Fixture team" } });
     fireEvent.click(owner.getByRole("button", { name: "Create team" }));
     await owner.findByText(/Team creation could not be confirmed/);

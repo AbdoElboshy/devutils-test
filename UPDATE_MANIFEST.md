@@ -1,5 +1,29 @@
 # Update Manifest — corrected release candidate
 
+## Appearance and privacy preference feedback — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/platform/contracts.ts`, `src/platform/http-repositories.ts`, `src/platform/privacy.ts`, `src/components/ui.tsx`, `src/pages/account.tsx`, `scripts/test-account-delete-ui.tsx`, `UPDATE_MANIFEST.md`. Added: `server/profile-theme.mjs`, `scripts/test-profile-theme.mjs`, `scripts/test-settings-preferences.tsx`. No dependency or schema changes; client and server must be deployed together.
+- Account theme updates now touch only theme/timestamp on the authenticated user's existing profile rather than upserting stale profile fields. The endpoint validates expected account identity; absent profiles return 404 rather than being created. Local theme changes notify the rest of the UI. Browser storage or account update failures are reported separately and an observed account switch stops retries.
+- If privacy preference storage fails, the chosen values remain active in this tab's memory and the UI warns they may reset on reload. Privacy copy no longer claims that saved workflow/preset configuration cannot contain sensitive information. Local privacy settings are not account-synced.
+- Mock HTTP/UI tests cover identity mismatch, update field isolation, storage failure, partial remote failure and session change during CSRF retry. Synthetic Chromium smoke passed 72 route/viewport/theme combinations with limited axe checks on four routes; it does not cover the settings journey. An already-dispatched request may complete. Real provider RLS, cross-tab behavior, and storage persistence remain unverified. Not deployed.
+
+
+## Account deletion identity check — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/platform/auth.ts`, `src/platform/contracts.ts`, `src/pages/account.tsx`, `UPDATE_MANIFEST.md`. Added: `server/account-delete.mjs`, `scripts/test-account-delete.mjs`, `scripts/test-account-delete-ui.tsx`. No dependency or schema changes; deploy client and server together.
+- Deletion now requires the client to send the intended account ID, compared by the server to the authenticated session immediately before the provider call. Missing IDs return 400 and mismatches return 409 without requesting deletion; old clients cannot delete until updated. This does not grant authority to delete another account. The UI names the account in the confirmation, guards duplicate clicks and observed session changes, and reports uncertain outcomes instead of silently ignoring failures.
+- Provider errors or transport failures can occur after a deletion was dispatched, so the result is explicitly uncertain; already-dispatched provider calls cannot be canceled. Deletion of Storage objects, backups and all dependent data has not been demonstrated; the UI no longer claims complete removal. Real Supabase, cross-tab and recovery tests remain required. This destructive operation was not run against real accounts.
+- HTTP and UI tests use mock provider/session/CSRF fixtures, including session mismatch, duplicate click and delayed requests. Synthetic Chromium smoke passed 72 route/viewport/theme combinations and limited axe checks on four routes, not the deletion journey. These tests do not exercise real middleware or provider cascades. Not deployed.
+
+
+## Profile account-switch protection — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `src/platform/contracts.ts`, `src/platform/http-repositories.ts`, `src/platform/auth.ts`, `src/pages/account.tsx`, `UPDATE_MANIFEST.md`. Added: `scripts/test-profile-scope.tsx`. No schema or dependency changes.
+- Profile saves and avatar uploads now guard against observed session changes before dispatch, after CSRF initialization/retry, and between profile, metadata and email requests. Save/upload actions cannot run concurrently, the profile form is keyed by account, and uncertain or partially completed updates are disclosed. A changed observed session disables further actions in that form.
+- An already-dispatched write can still complete; an unobserved cross-tab cookie change can escape this client-side guard. Server-side authorization, real multi-account and cross-tab tests remain essential. Updating profile, metadata and email remains non-atomic, and refreshing the page does not roll anything back. No production changes.
+- Mocked UI/HTTP tests cover a switch while waiting for CSRF, switches during profile or avatar requests, suppression of subsequent writes, and a partial metadata failure. Synthetic Chromium smoke passed 72 route/viewport/theme combinations with limited axe checks on four routes; it does not cover this profile journey. These are not live provider or real browser concurrency tests.
+
+
 ## Team creation uncertainty and button labels — 2026-12-02
 
 - Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/pages/account.tsx`, `src/components/ui.tsx`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`. Added: `server/team-create.mjs`, `scripts/test-team-create.mjs`. No schema or dependency changes; deploy server and client together.

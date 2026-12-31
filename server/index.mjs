@@ -1,3 +1,5 @@
+import { createProfileThemeUpdate } from "./profile-theme.mjs";
+import { createAccountDeletion } from "./account-delete.mjs";
 import { createTeam } from "./team-create.mjs";
 import { createMyTeamInvitationsList } from "./team-invitations-list.mjs";
 import { createTeamMemberAdd } from "./team-member-add.mjs";
@@ -532,6 +534,8 @@ app.put("/api/account/profile", async (req, res) => {
   res.json(row);
 });
 
+app.put("/api/account/profile/theme", createProfileThemeUpdate({ userDb }));
+
 app.get("/api/account/favorites", async (req, res) => {
   const r = await userDb(req.devutils.access).from("favorites").select("id,kind,target_id,created_at").order("created_at", { ascending: false });
   if (r.error) return sendError(res, r.error);
@@ -995,12 +999,7 @@ app.delete("/api/account/api-keys/:id", async (req, res) => {
   await audit(req.devutils.user.id, "api_key_revoked", { key_id: req.params.id });
   res.json({ ok: true });
 });
-app.delete("/api/account", async (req, res) => {
-  const r = await service.auth.admin.deleteUser(req.devutils.user.id);
-  if (r.error) return sendError(res, r.error, "Account deletion failed.");
-  clearSessionCookies(res);
-  res.json({ ok: true });
-});
+app.delete("/api/account", createAccountDeletion({ service, clearSessionCookies }));
 /* ------------------------------------------------------------------ *
  * Pinned tools + personal collections (Phase 5; same account guards,
  * user-scoped rows, RLS also enforced in PostgreSQL)

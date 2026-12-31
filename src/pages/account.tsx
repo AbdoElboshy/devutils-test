@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode, useRef } from "react";
-import { AlertTriangle, Bookmark, Download, FolderOpen, Gauge, KeyRound, LogOut, Pin, Settings, Shield, Star, Trash2, Upload, UserRound, Users, Workflow as WorkflowIcon , Loader2, Camera} from "lucide-react";
+import { AlertTriangle, Bookmark, Download, FolderOpen, Gauge, KeyRound, LogOut, Pin, Settings, Shield, Star, Trash2, Upload, UserRound, Users, Workflow as WorkflowIcon , Loader2, Camera, ArrowLeft, ArrowUpRight, Layers3} from "lucide-react";
 import { platform, type ApiKeyMetadata, type AuditLog, type Collection, type CollectionItem, type Favorite, type PinnedTool, type Profile, type SavedPreset, type SavedWorkflow, type UsageSummary, type User } from "../platform";
 import { useAuth } from "../platform/auth-context";
 import { setAuthNotice } from "../platform/auth-notice";
@@ -121,7 +121,7 @@ if (!auth.enabled) return <AccountUnavailable onNav={onNav} />;
           ) : (
             <>
               {section === "dashboard" && <><DashboardSection name={profile?.displayName || auth.user.displayName || auth.user.email || "developer"} favorites={favorites} workflows={workflows} presets={presets} recent={recent} pinned={pinned} usage={usage} user={auth.user} audit={audit} onNav={onNav} onReload={load} /><DashboardCharts favorites={favorites} usage={usage} onNav={onNav} /></>}
-              {section === "profile" && profile && <ProfileSection value={profile} email={auth.user.email ?? ""} emailVerified={auth.user.emailVerified} onSaved={load} />}
+              {section === "profile" && profile && <ProfileSection key={auth.user.id} value={profile} email={auth.user.email ?? ""} emailVerified={auth.user.emailVerified} onSaved={load} />}
               {section === "favorites" && <FavoritesSection favorites={favorites} onNav={onNav} onChanged={load} />}
               {section === "workflows" && <WorkflowsSection workflows={workflows} onNav={onNav} onChanged={load} />}
               {section === "presets" && <PresetsSection presets={presets} onChanged={load} />}
@@ -130,7 +130,7 @@ if (!auth.enabled) return <AccountUnavailable onNav={onNav} />;
               {section === "usage" && <UsageSection usage={usage} user={auth.user} />}
               {section === "billing" && <BillingSection />}
               {section === "teams" && <TeamsSection key={auth.user.id} user={auth.user} />}
-              {(section === "security" || section === "settings") && <SettingsSection profile={profile} onNav={onNav} />}
+              {(section === "security" || section === "settings") && <SettingsSection key={auth.user.id} profile={profile} onNav={onNav} />}
             </>
           )}
         </div>
@@ -368,23 +368,53 @@ export function LocalMergePanel({ mergeService = platform.merge }: { mergeServic
 
 export function ProfileSection({ value, email, emailVerified: _emailVerified, onSaved }: { value: Profile; email: string; emailVerified: boolean; onSaved: () => Promise<void> }) {
   const [profile, setProfile] = useState(value); const [nextEmail, setNextEmail] = useState(email); const [message, setMessage] = useState(""); const [error, setError] = useState(""); const [busy, setBusy] = useState(false); const [avatarBusy, setAvatarBusy] = useState(false); const [avatarError, setAvatarError] = useState(""); const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const scopeRef = useRef<{ active: boolean; accountId: string } | null>(null);
+  const [sessionChanged, setSessionChanged] = useState(false);
+  const inFlight = useRef(false);
+  useEffect(() => {
+    const scope = { active: true, accountId: value.userId };
+    scopeRef.current = scope;
+    const stop = platform.auth.subscribe(user => { if (user?.id !== scope.accountId && scope.active) { scope.active = false; setSessionChanged(true); setBusy(false); setAvatarBusy(false); } });
+    return () => { scope.active = false; stop(); };
+  }, [value.userId]);
+  const startOperation = () => {
+    if (inFlight.current) return null;
+    const scope = scopeRef.current;
+    if (!scope?.active) { setError("Your session changed. Reload the profile before making changes."); return null; }
+    inFlight.current = true;
+    return () => { if (!scope.active || scopeRef.current !== scope) throw new Error("Your session changed. Check your account before retrying; an earlier request may have completed."); };
+  };
   const uploadAvatar = async (file: File) => {
-    setAvatarBusy(true); setError(""); setMessage(""); setAvatarError("");
     if (file.size > 5 * 1024 * 1024) {
       setAvatarError(`That image is ${(file.size / (1024 * 1024)).toFixed(1)} MB — 5 MB or smaller, please.`);
-      setAvatarBusy(false);
       return;
     }
+    const check = startOperation(); if (!check) return;
+    setAvatarBusy(true); setError(""); setMessage(""); setAvatarError("");
     try {
-      const result = await apiFetch<{ avatarUrl: string }>("/api/account/avatar", { method: "POST", headers: { "Content-Type": file.type }, body: file });
+      const result = await apiFetch<{ avatarUrl: string }>("/api/account/avatar", { method: "POST", headers: { "Content-Type": file.type }, body: file }, check);
+      check();
       setProfile((current) => ({ ...current, avatarUrl: result.avatarUrl }));
-      await platform.auth.updateProfileMetadata({ displayName: profile.displayName ?? "", avatarUrl: result.avatarUrl });
-      setMessage("Avatar uploaded and saved to your profile.");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Avatar upload failed."); }
-    finally { setAvatarBusy(false); }
+      await platform.auth.updateProfileMetadata({ displayName: profile.displayName ?? "", avatarUrl: result.avatarUrl }, check);
+      check(); setMessage("Avatar uploaded and saved to your profile.");
+    } catch (cause) { if (scopeRef.current?.active) setError(`Could not confirm the avatar update; inspect your profile before retrying. ${cause instanceof Error ? cause.message : ""}`); }
+    finally { inFlight.current = false; if (scopeRef.current?.active) setAvatarBusy(false); }
   };
-  const save = async () => { setBusy(true); setError(""); setMessage(""); try { if (!platform.profile) throw new Error("Profile backend unavailable."); await platform.profile.save(profile); await platform.auth.updateProfileMetadata({ displayName: profile.displayName ?? "", avatarUrl: profile.avatarUrl }); if (nextEmail !== email) await platform.auth.updateEmail(nextEmail); setThemePreference(profile.theme ?? "system"); await onSaved(); setMessage(nextEmail !== email ? "Profile saved. Confirm your new email address to complete the email change." : "Profile saved."); } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save profile."); } finally { setBusy(false); } };
-  return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Profile</h2><div className="mt-4 grid gap-3 sm:grid-cols-2"><Field label="Name"><TextInput value={profile.displayName ?? ""} onChange={(event) => setProfile({ ...profile, displayName: event.target.value })} /></Field><Field label="Email"><TextInput type="email" value={nextEmail} onChange={(event) => setNextEmail(event.target.value)} /></Field><div className="sm:col-span-2 flex items-center gap-4 rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-900/60"><div className="relative shrink-0">{profile.avatarUrl ? <img src={profile.avatarUrl} alt="Avatar" className="size-14 rounded-full object-cover ring-2 ring-zinc-200 dark:ring-zinc-700" /> : <div className="size-14 rounded-full bg-zinc-200 flex items-center justify-center dark:bg-zinc-800"><UserRound size={22} className="text-zinc-400" /></div>}{avatarBusy && <span className="absolute inset-0 rounded-full bg-zinc-950/40 flex items-center justify-center"><Loader2 size={16} className="animate-spin text-white" /></span>}</div><div className="min-w-0 flex-1"><p className="text-[13px] font-semibold">Avatar</p><p className="text-[11.5px] text-zinc-500">PNG, JPEG, WebP or GIF — up to 5 MB. Or paste a URL in the field below.</p><div className="mt-2 flex flex-wrap items-center gap-2"><Btn variant="primary" className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 text-[12.5px]" onClick={() => avatarInputRef.current?.click()} disabled={avatarBusy}>{avatarBusy ? <span className="inline-flex items-center gap-1.5"><Loader2 size={13} className="animate-spin" />Uploading…</span> : <span className="inline-flex items-center gap-1.5"><Camera size={13} />Upload photo</span>}</Btn>{profile.avatarUrl ? <Btn variant="ghost" className="px-2.5 py-1.5 text-[12.5px] text-zinc-500" onClick={() => { setProfile({ ...profile, avatarUrl: "" }); }}>Remove</Btn> : null}</div></div><input ref={avatarInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadAvatar(file); event.target.value = ""; }} /></div>{avatarError && <p className="sm:col-span-2 text-[12px] font-medium text-red-600">{avatarError}</p>}<Field label="Avatar URL" hint="Optional — paste an HTTPS image URL instead of uploading."><TextInput value={profile.avatarUrl ?? ""} onChange={(event) => setProfile({ ...profile, avatarUrl: event.target.value })} /></Field><Field label="Timezone"><TextInput value={profile.timezone ?? "UTC"} onChange={(event) => setProfile({ ...profile, timezone: event.target.value })} /></Field><Field label="Locale"><TextInput value={profile.locale ?? "en"} onChange={(event) => setProfile({ ...profile, locale: event.target.value })} /></Field><Field label="Theme"><Select value={profile.theme ?? "system"} onChange={(event) => setProfile({ ...profile, theme: event.target.value as Profile["theme"] })}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></Select></Field></div>{error && <div className="mt-3"><ErrorCallout title="Cannot save profile" message={error} /></div>}{message && <p className="mt-3 text-[13px] text-emerald-600">{message}</p>}<Btn variant="primary" className="mt-4" onClick={save} disabled={busy}>{busy ? "Saving…" : "Save profile"}</Btn></Panel>;
+  const save = async () => {
+    const check = startOperation(); if (!check) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      if (!platform.profile) throw new Error("Profile backend unavailable.");
+      await platform.profile.save(profile, check); check();
+      await platform.auth.updateProfileMetadata({ displayName: profile.displayName ?? "", avatarUrl: profile.avatarUrl }, check); check();
+      if (nextEmail !== email) { await platform.auth.updateEmail(nextEmail, check); check(); }
+      setThemePreference(profile.theme ?? "system");
+      await onSaved(); check();
+      setMessage(nextEmail !== email ? "Profile saved. Confirm your new email address to complete the email change." : "Profile saved.");
+    } catch (cause) { if (scopeRef.current?.active) setError(`Profile changes may be partially complete. Check your profile and email before retrying. ${cause instanceof Error ? cause.message : ""}`); }
+    finally { inFlight.current = false; if (scopeRef.current?.active) setBusy(false); }
+  };
+  return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Profile</h2><div className="mt-4 grid gap-3 sm:grid-cols-2"><Field label="Name"><TextInput value={profile.displayName ?? ""} onChange={(event) => setProfile({ ...profile, displayName: event.target.value })} /></Field><Field label="Email"><TextInput type="email" value={nextEmail} onChange={(event) => setNextEmail(event.target.value)} /></Field><div className="sm:col-span-2 flex items-center gap-4 rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-900/60"><div className="relative shrink-0">{profile.avatarUrl ? <img src={profile.avatarUrl} alt="Avatar" className="size-14 rounded-full object-cover ring-2 ring-zinc-200 dark:ring-zinc-700" /> : <div className="size-14 rounded-full bg-zinc-200 flex items-center justify-center dark:bg-zinc-800"><UserRound size={22} className="text-zinc-400" /></div>}{avatarBusy && <span className="absolute inset-0 rounded-full bg-zinc-950/40 flex items-center justify-center"><Loader2 size={16} className="animate-spin text-white" /></span>}</div><div className="min-w-0 flex-1"><p className="text-[13px] font-semibold">Avatar</p><p className="text-[11.5px] text-zinc-500">PNG, JPEG, WebP or GIF — up to 5 MB. Or paste a URL in the field below.</p><div className="mt-2 flex flex-wrap items-center gap-2"><Btn variant="primary" className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 text-[12.5px]" onClick={() => avatarInputRef.current?.click()} disabled={avatarBusy || busy || sessionChanged}>{avatarBusy ? <span className="inline-flex items-center gap-1.5"><Loader2 size={13} className="animate-spin" />Uploading…</span> : <span className="inline-flex items-center gap-1.5"><Camera size={13} />Upload photo</span>}</Btn>{profile.avatarUrl ? <Btn variant="ghost" className="px-2.5 py-1.5 text-[12.5px] text-zinc-500" onClick={() => { setProfile({ ...profile, avatarUrl: "" }); }}>Remove</Btn> : null}</div></div><input ref={avatarInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadAvatar(file); event.target.value = ""; }} /></div>{avatarError && <p className="sm:col-span-2 text-[12px] font-medium text-red-600">{avatarError}</p>}<Field label="Avatar URL" hint="Optional — paste an HTTPS image URL instead of uploading."><TextInput value={profile.avatarUrl ?? ""} onChange={(event) => setProfile({ ...profile, avatarUrl: event.target.value })} /></Field><Field label="Timezone"><TextInput value={profile.timezone ?? "UTC"} onChange={(event) => setProfile({ ...profile, timezone: event.target.value })} /></Field><Field label="Locale"><TextInput value={profile.locale ?? "en"} onChange={(event) => setProfile({ ...profile, locale: event.target.value })} /></Field><Field label="Theme"><Select value={profile.theme ?? "system"} onChange={(event) => setProfile({ ...profile, theme: event.target.value as Profile["theme"] })}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></Select></Field></div>{sessionChanged && <div className="mt-3" role="alert">Your session changed. Reload the profile before making changes. An earlier request may have completed.</div>}{error && <div className="mt-3"><ErrorCallout title="Cannot save profile" message={error} /></div>}{message && <p className="mt-3 text-[13px] text-emerald-600">{message}</p>}<Btn variant="primary" className="mt-4" onClick={save} disabled={busy || avatarBusy || sessionChanged}>{busy ? "Saving…" : "Save profile"}</Btn></Panel>;
 }
 
 function useListAction(onChanged: () => Promise<void>) {
@@ -528,7 +558,7 @@ function TeamWorkflowRunBox({ teamId, wfId }: { teamId: string; wfId: string }) 
   }
   return (
     <div className="mt-1 flex flex-wrap items-center gap-1">
-      <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Run input" maxLength={100000} className="min-w-0 flex-1 rounded-md border border-zinc-200 bg-transparent px-2 py-1 text-[12px] dark:border-zinc-700" />
+      <input aria-label="Workflow run input" value={input} onChange={(e) => setInput(e.target.value)} placeholder="Run input" maxLength={100000} className="min-w-0 flex-1 rounded-md border border-zinc-200 bg-transparent px-2 py-1 text-[12px] dark:border-zinc-700" />
       <Btn disabled={running} onClick={() => { void run(); }}>Run</Btn>
       {result ? (
         <div className="mt-1 w-full rounded-lg border border-zinc-200 p-2 text-[11.5px] dark:border-zinc-700">
@@ -541,6 +571,10 @@ function TeamWorkflowRunBox({ teamId, wfId }: { teamId: string; wfId: string }) 
 
 export function TeamsSection({ user }: { user: User }) {
   const [teams, setTeams] = useState<TeamRow[]>([]);
+  const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
+  const teamCardRefs = useRef(new Map<string, HTMLButtonElement>());
+  const detailHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const focusAfterNavigation = useRef<{ target: "details" | "card"; teamId: string } | null>(null);
   const [name, setName] = useState("");
   const [memberEmail, setMemberEmail] = useState("");
   const [teamWfs, setTeamWfs] = useState<Record<string, TeamWorkflowRow[]>>({});
@@ -616,6 +650,25 @@ export function TeamsSection({ user }: { user: User }) {
   }, []);
 
 useEffect(() => { if (enabled) void load(); }, [enabled, load]);
+useEffect(() => {
+  if (loadStatus === "ready" && selectedTeamId && !teams.some(team => team.id === selectedTeamId)) setSelectedTeamId(null);
+}, [loadStatus, selectedTeamId, teams]);
+useEffect(() => {
+  if (loadStatus !== "ready" || !focusAfterNavigation.current) return;
+  const focus = focusAfterNavigation.current;
+  if (focus.target === "details" && selectedTeamId === focus.teamId) detailHeadingRef.current?.focus();
+  else if (focus.target === "card" && !selectedTeamId) teamCardRefs.current.get(focus.teamId)?.focus();
+  else return;
+  focusAfterNavigation.current = null;
+}, [loadStatus, selectedTeamId]);
+const navigateTeam = (id: string | null) => {
+  if (busyRef.current) return;
+  const previous = selectedTeamId;
+  setMemberEmail(""); setShareId(""); setColName(""); setItemKinds({}); setItemTargets({}); setError("");
+  if (id) focusAfterNavigation.current = { target: "details", teamId: id };
+  else if (previous) focusAfterNavigation.current = { target: "card", teamId: previous };
+  setSelectedTeamId(id);
+};
 
 async function act(request: () => Promise<unknown>) {
     if (busyRef.current || loadStatus !== "ready") return;
@@ -628,24 +681,39 @@ async function act(request: () => Promise<unknown>) {
 if (!enabled) return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</h2><p className="mt-3 rounded-xl border border-dashed border-zinc-300 p-4 text-[13px] leading-relaxed text-zinc-500 dark:border-zinc-700">Team workspaces are not currently available for this account.</p></Panel>;
 if (loadStatus !== "ready") return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</h2>{loadStatus === "loading" ? <p role="status" className="mt-3 text-[13px] text-zinc-500">Loading team data…</p> : <div role="alert" className="mt-3 text-[13px] text-red-700 dark:text-red-300"><p>Team data could not be loaded. A previous action may have completed; check the current state before retrying it.</p><Btn className="mt-2" onClick={() => void load()}>Retry loading teams</Btn></div>}</Panel>;
 
-return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</h2>
-    <p className="mt-1 text-[12.5px] text-zinc-500">Member limit on this plan: {memberLimit === null ? "unlimited" : memberLimit}. Members are added by their account email address.</p>
-    {error ? <div role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-[12.5px] text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{error}</div> : null}
-    <div className="mt-4 flex gap-2">
-      <input className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" aria-label="New team name" placeholder="New team name" value={name} onChange={(event) => setName(event.target.value)} />
-      <Btn variant="primary" aria-label="Create team" disabled={busy || !name.trim()} onClick={() => { const chosen = name.trim(); void act(async () => { await apiFetch("/api/account/teams", { method: "POST", body: JSON.stringify({ name: chosen }) }); setName(""); }); }}>Create</Btn>
-    </div>
-      {myInvites.length ? <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950"><p className="text-[11px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Your team invitations</p>{myInvites.map((inv) => (<div key={inv.id} className="mt-1 flex items-center justify-between gap-2"><span className="text-[12.5px]"><span className="font-semibold">{inv.teamName}</span> <span className="text-zinc-500">invites you as {inv.role}</span></span><span className="text-[12px] text-zinc-500">Acceptance temporarily unavailable</span></div>))}</div> : null}
-      <div className="mt-5">
-      {teams.length === 0 ? <p className="text-[13px] text-zinc-500">No teams yet. Create one above.</p> : teams.map((team) => (
-        <div key={team.id} className="border-b border-zinc-100 py-3 last:border-0 dark:border-zinc-800">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[13.5px] font-semibold">{team.name}</span>
-            <span className="rounded bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold capitalize text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{team.role}</span>
-          </div>
-    
-    
-          <p className="mt-0.5 text-[11.5px] text-zinc-400">{team.memberCount} member{team.memberCount === 1 ? "" : "s"}</p>
+return <div className="du-team-page">
+    {error ? <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-[12.5px] text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{error}</div> : null}
+    {!selectedTeamId ? <>
+      <div className="du-team-intro">
+        <div><span className="du-team-eyebrow"><Users size={14} aria-hidden="true" /> YOUR WORKSPACES</span>
+          <h2>Work better together.</h2>
+          <p>Bring your people, workflows and collections together. Choose a team to open its workspace.</p>
+        </div>
+        <div className="du-team-intro-count"><strong>{teams.length}</strong><span>team{teams.length === 1 ? "" : "s"}<br />in your workspace</span></div>
+      </div>
+      <div className="du-team-create">
+        <div className="du-team-create-copy"><span className="du-team-create-icon"><Users size={19} aria-hidden="true" /></span><span><strong>Create a team</strong><small>Start a space for your next project.</small></span></div>
+        <div className="du-team-create-form">
+          <input className="du-team-input" aria-label="New team name" placeholder="Name your team" value={name} onChange={(event) => setName(event.target.value)} />
+          <Btn variant="primary" aria-label="Create team" disabled={busy || !name.trim()} onClick={() => { const chosen = name.trim(); void act(async () => { await apiFetch("/api/account/teams", { method: "POST", body: JSON.stringify({ name: chosen }) }); setName(""); }); }}>Create team</Btn>
+        </div>
+      </div>
+      {myInvites.length ? <div className="du-team-notice"><strong>Your team invitations</strong>{myInvites.map((inv) => <p key={inv.id}><b>{inv.teamName}</b> invites you as {inv.role}. Acceptance temporarily unavailable.</p>)}</div> : null}
+      <div className="du-team-list-heading"><div><span className="du-team-eyebrow">YOUR TEAMS</span><h3>Team spaces</h3></div><span>{teams.length} total</span></div>
+      {teams.length === 0 ? <div className="du-team-empty"><Users size={23} aria-hidden="true" /><strong>No teams yet</strong><p>Create a team above to get started.</p></div> : <div className="du-team-grid">
+        {teams.map(team => <button key={team.id} type="button" className="du-team-card" disabled={busy} ref={node => { if (node) teamCardRefs.current.set(team.id, node); else teamCardRefs.current.delete(team.id); }} onClick={() => navigateTeam(team.id)}>
+          <span className="du-team-card-top"><span className="du-team-avatar" aria-hidden="true">{team.name.trim().slice(0, 1).toUpperCase() || "T"}</span><span className="du-team-role">{team.role}</span><ArrowUpRight className="du-team-card-arrow" size={19} aria-hidden="true" /></span>
+          <span className="du-team-card-name">{team.name}</span><span className="du-team-card-subtitle">Your shared workspace</span>
+          <span className="du-team-card-meta"><span><Users size={14} aria-hidden="true" /> {team.memberCount} member{team.memberCount === 1 ? "" : "s"}</span><span><WorkflowIcon size={14} aria-hidden="true" /> {(teamWfs[team.id] ?? []).length} workflow{(teamWfs[team.id] ?? []).length === 1 ? "" : "s"}</span><span><FolderOpen size={14} aria-hidden="true" /> {(teamCols[team.id] ?? []).length} collection{(teamCols[team.id] ?? []).length === 1 ? "" : "s"}</span></span>
+          <span className="du-team-card-link">Open workspace <ArrowUpRight size={15} aria-hidden="true" /></span>
+        </button>)}
+      </div>}
+      <p className="du-team-limit">Member limit on this plan: {memberLimit === null ? "unlimited" : memberLimit}. Members are added by account email.</p>
+    </> : teams.filter(team => team.id === selectedTeamId).map(team => <section key={team.id} className="du-team-detail" aria-labelledby="team-workspace-heading">
+      <button type="button" className="du-team-back" disabled={busy} onClick={() => navigateTeam(null)}><ArrowLeft size={16} aria-hidden="true" /> All teams</button>
+      <div className="du-team-detail-header"><span className="du-team-avatar du-team-avatar-large" aria-hidden="true">{team.name.trim().slice(0, 1).toUpperCase() || "T"}</span><div className="min-w-0"><span className="du-team-eyebrow">TEAM WORKSPACE</span><h2 id="team-workspace-heading" ref={detailHeadingRef} tabIndex={-1}>{team.name}</h2><p>Manage your team and shared resources in one place.</p></div><span className="du-team-role">{team.role}</span></div>
+      <div className="du-team-summary"><span><Users size={16} aria-hidden="true" /><b>{team.memberCount}</b> member{team.memberCount === 1 ? "" : "s"}</span><span><Layers3 size={16} aria-hidden="true" /><b>{(teamWfs[team.id] ?? []).length}</b> workflows</span><span><FolderOpen size={16} aria-hidden="true" /><b>{(teamCols[team.id] ?? []).length}</b> collections</span></div>
+      <div className="du-team-detail-block"><div className="du-team-section-heading"><Users size={17} aria-hidden="true" /><div><h3>Members</h3><p>People in this workspace</p></div></div>
           {(teamMembers[team.id] ?? []).length === 0 ? null : <div className="mt-2">
             {(teamMembers[team.id] ?? []).map((m) => (
               <div key={m.userId} className="mt-1 flex items-center justify-between gap-2">
@@ -655,16 +723,17 @@ return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</
             ))}
           </div>}
           {team.role !== "member" ? <div className="mt-2 flex gap-2">
-            <input type="email" className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" placeholder="member@example.com" value={memberEmail} onChange={(event) => setMemberEmail(event.target.value)} />
+            <input type="email" aria-label={`Add member email to ${team.name}`} className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" placeholder="member@example.com" value={memberEmail} onChange={(event) => setMemberEmail(event.target.value)} />
             <Btn disabled={busy || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(memberEmail.trim())} onClick={() => { const email = memberEmail.trim(); void act(async () => { await apiFetch(`/api/account/teams/${team.id}/members`, { method: "POST", body: JSON.stringify({ email }) }); }); setMemberEmail(""); }}>Add</Btn>
           </div> : null}
           <div className="mt-2 flex gap-2">
             <Btn disabled={busy} onClick={() => { if (window.confirm(`Leave team “${team.name}”?`)) void act(async () => { await apiFetch(`/api/account/teams/${team.id}/members/${user.id}`, { method: "DELETE" }); }); }}>Leave</Btn>{team.role === "owner" ? <span className="text-[12px] text-zinc-500">Ownership transfer temporarily unavailable</span> : null}
             {team.role === "owner" ? <Btn disabled={busy} onClick={() => { if (window.confirm(`Permanently delete team “${team.name}” and its shared data?`)) void act(async () => { await apiFetch(`/api/account/teams/${team.id}`, { method: "DELETE" }); }); }}><Trash2 size={13} /> Delete team</Btn> : null}
           </div>
-          <div className="mt-3 border-t border-zinc-100 pt-2 dark:border-zinc-800">
+      </div>
+      <div className="du-team-detail-block">
             {team.role !== "member" ? <>
-              <p className="mt-3 text-[11px] font-bold uppercase tracking-wide text-zinc-400">Invitations</p>
+              <p className="mt-3 text-[11px] font-bold uppercase tracking-wide text-zinc-700 dark:text-zinc-300">Invitations</p>
               <p className="mt-1 text-[12px] text-zinc-500">Creating and accepting invitations is temporarily unavailable. Existing invitations may still be revoked.</p>
               {(teamInvites[team.id] ?? []).filter((iv) => !iv.revoked_at && !iv.accepted_at).length === 0 ? <p className="mt-1 text-[12px] text-zinc-500">No pending invitations.</p> : (teamInvites[team.id] ?? []).filter((iv) => !iv.revoked_at && !iv.accepted_at).map((iv) => (
                 <div key={iv.id} className="mt-1 flex items-center justify-between gap-2">
@@ -673,7 +742,7 @@ return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</
                 </div>
               ))}
             </> : null}
-          <p className="text-[11px] font-bold uppercase tracking-wide text-zinc-400">Shared workflows</p>
+          <div className="du-team-section-heading"><WorkflowIcon size={17} aria-hidden="true" /><div><h3>Shared workflows</h3><p>Automations available to this team</p></div></div>
             {(teamWfs[team.id] ?? []).length === 0 ? <p className="mt-1 text-[12px] text-zinc-500">None yet.</p> : (teamWfs[team.id] ?? []).map((wf) => (
                             <div key={wf.id}>
 <TeamWorkflowRunBox teamId={team.id} wfId={wf.id} />
@@ -687,15 +756,15 @@ return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</
               </div>
             ))}
             {team.role !== "member" ? <div className="mt-2 flex gap-2">
-              <select className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" value={shareId} onChange={(event) => setShareId(event.target.value)}>
+              <select aria-label={`Choose a workflow to share with ${team.name}`} className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" value={shareId} onChange={(event) => setShareId(event.target.value)}>
                 <option value="">Select one of your workflows…</option>
                 {myWorkflows.map((wf) => <option key={wf.id} value={wf.id}>{wf.name}</option>)}
               </select>
               <Btn disabled={busy || !shareId.trim()} onClick={() => { if (busy) return; const id = shareId.trim(); const wf = myWorkflows.find((row) => row.id === id); if (!wf) { setError("Pick one of your workflows first."); return; } void act(async () => { await apiFetch(`/api/account/teams/${team.id}/workflows/${id}`, { method: "PUT", body: JSON.stringify({ name: wf.name, description: wf.description, steps: wf.steps }) }); }); setShareId(""); }}>Share</Btn>
             </div> : null}
           </div>
-          <div className="mt-3 border-t border-zinc-100 pt-2 dark:border-zinc-800">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-zinc-400">Shared collections</p>
+          <div className="du-team-detail-block">
+            <div className="du-team-section-heading"><FolderOpen size={17} aria-hidden="true" /><div><h3>Shared collections</h3><p>Resources kept together</p></div></div>
             <p className="mt-1 text-[12px] text-zinc-500">Copying creates a new personal collection. If its copy name already exists, rename it first. If copying fails, inspect your collections before retrying.</p>
             {(teamCols[team.id] ?? []).length === 0 ? <p className="mt-1 text-[12px] text-zinc-500">None yet.</p> : (teamCols[team.id] ?? []).map((col) => {
               const k2 = `${team.id}/${col.id}`;
@@ -714,23 +783,21 @@ return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</
                   </div>
                 ))}
                 {team.role !== "member" ? <div className="mt-1 flex gap-1">
-                  <select className="rounded-lg border border-zinc-300 bg-transparent px-2 py-1 text-[12px] outline-none focus:border-emerald-500 dark:border-zinc-700" value={itemKinds[k2] ?? "tool"} onChange={(event) => setItemKinds({ ...itemKinds, [k2]: event.target.value })}>
+                  <select aria-label={`Item type for ${col.name}`} className="rounded-lg border border-zinc-300 bg-transparent px-2 py-1 text-[12px] outline-none focus:border-emerald-500 dark:border-zinc-700" value={itemKinds[k2] ?? "tool"} onChange={(event) => setItemKinds({ ...itemKinds, [k2]: event.target.value })}>
                     <option value="tool">tool</option><option value="toolkit">toolkit</option><option value="workflow">workflow</option><option value="integration">integration</option>
                   </select>
-                  <input className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1 text-[12px] outline-none focus:border-emerald-500 dark:border-zinc-700" placeholder="target id, e.g. base64.encode" value={itemTargets[k2] ?? ""} onChange={(event) => setItemTargets({ ...itemTargets, [k2]: event.target.value })} />
+                  <input aria-label={`Target ID for ${col.name}`} className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1 text-[12px] outline-none focus:border-emerald-500 dark:border-zinc-700" placeholder="target id, e.g. base64.encode" value={itemTargets[k2] ?? ""} onChange={(event) => setItemTargets({ ...itemTargets, [k2]: event.target.value })} />
                   <Btn disabled={busy || !(itemTargets[k2] ?? "").trim()} onClick={() => { if (busy) return; const target = (itemTargets[k2] ?? "").trim(); const kind = itemKinds[k2] ?? "tool"; void act(async () => { await apiFetch(`/api/account/teams/${team.id}/collections/${col.id}/items`, { method: "POST", body: JSON.stringify({ kind, targetId: target }) }); }); setItemTargets({ ...itemTargets, [k2]: "" }); }}>Add</Btn>
                 </div> : null}
               </div>;
             })}
             {team.role !== "member" ? <div className="mt-2 flex gap-2">
-              <input className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" placeholder="New shared collection name" value={colName} onChange={(event) => setColName(event.target.value)} />
+              <input aria-label={`New shared collection name for ${team.name}`} className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" placeholder="New shared collection name" value={colName} onChange={(event) => setColName(event.target.value)} />
               <Btn variant="primary" disabled={busy || !colName.trim()} onClick={() => { if (busy) return; const chosen = colName.trim(); const id = crypto.randomUUID(); void act(async () => { await apiFetch(`/api/account/teams/${team.id}/collections/${id}`, { method: "PUT", body: JSON.stringify({ name: chosen, description: "" }) }); }); setColName(""); }}>Create</Btn>
             </div> : null}
           </div>
-        </div>
-      ))}
-    </div>
-  </Panel>;
+        </section>)}
+  </div>;
 }
 
 function BillingSection() {
@@ -742,6 +809,34 @@ export function SettingsSection({ profile, onNav }: { profile: Profile | null; o
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [deleteText, setDeleteText] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteSessionChanged, setDeleteSessionChanged] = useState(false);
+  const [preferenceMessage, setPreferenceMessage] = useState("");
+  const [preferenceBusy, setPreferenceBusy] = useState(false);
+  const preferenceInFlight = useRef(false);
+  const deleteInFlight = useRef(false);
+  const deleteScope = useRef<{ active: boolean; id: string } | null>(null);
+  useEffect(() => {
+    const id = auth.user?.id;
+    if (!id) return;
+    const scope = { active: true, id };
+    deleteScope.current = scope;
+    const stop = platform.auth.subscribe(user => {
+      if (scope.active && user?.id !== scope.id) { scope.active = false; setDeleteSessionChanged(true); setDeleteBusy(false); setPreferenceBusy(false); }
+    });
+    return () => { scope.active = false; stop(); };
+  }, [auth.user?.id]);
+  const deleteAccount = async () => {
+    const scope = deleteScope.current;
+    if (deleteInFlight.current || deleteText !== "DELETE" || !scope?.active || deleteSessionChanged) return;
+    if (!window.confirm(`Permanently delete the signed-in account ${auth.user?.email || scope.id}? This cannot be undone.`)) return;
+    const check = () => { if (!scope.active || deleteScope.current !== scope) throw new Error("Account changed. Check the original account before retrying; an earlier request may have completed."); };
+    deleteInFlight.current = true; setDeleteBusy(true); setDeleteError("");
+    try { await platform.auth.deleteAccount(scope.id, check); onNav("/"); }
+    catch (cause) { if (scope.active && deleteScope.current === scope) setDeleteError(`Deletion could not be confirmed. Check the account or contact support before retrying. ${cause instanceof Error ? cause.message : ""}`); }
+    finally { deleteInFlight.current = false; if (scope.active && deleteScope.current === scope) setDeleteBusy(false); }
+  };
   const [message, setMessage] = useState("");
   const [privacy, setPrivacy] = useState(getPrivacyPreferences);
   const [theme, setTheme] = useState<"light" | "dark" | "system">(profile?.theme ?? "system");
@@ -812,11 +907,24 @@ export function SettingsSection({ profile, onNav }: { profile: Profile | null; o
   };
 
   const savePreferences = async () => {
-    setPrivacyPreferences(privacy);
-    try { localStorage.setItem("du:theme", JSON.stringify(theme)); } catch { /* noop */ }
+    const scope = deleteScope.current;
+    if (preferenceInFlight.current || !scope?.active || deleteSessionChanged) return;
+    const check = () => { if (!scope.active || deleteScope.current !== scope) throw new Error("Account changed. Check your settings before retrying."); };
+    preferenceInFlight.current = true; setPreferenceBusy(true); setPreferenceMessage("");
+    const privacySaved = setPrivacyPreferences(privacy);
+    const themeSaved = setThemePreference(theme);
     document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches));
-    if (profile && platform.profile) await platform.profile.save({ ...profile, theme });
-    setMessage("Appearance and privacy preferences saved.");
+    const warnings: string[] = [];
+    if (!privacySaved) warnings.push("Privacy preferences could not be saved to browser storage; they apply in this tab only until it closes or reloads.");
+    if (!themeSaved) warnings.push("The browser could not persist the theme; its local appearance may reset on reload.");
+    try {
+      check();
+      if (profile && platform.profile) { await platform.profile.saveTheme(theme, scope.id, check); check(); }
+      else warnings.push("Account theme was not saved because the profile is unavailable.");
+      if (scope.active && deleteScope.current === scope) setPreferenceMessage(warnings.length ? warnings.join(" ") : "Appearance and privacy preferences saved.");
+    } catch (cause) {
+      if (scope.active && deleteScope.current === scope) setPreferenceMessage([...warnings, `The account theme could not be confirmed. Local changes may already have applied. ${cause instanceof Error ? cause.message : ""}`].join(" "));
+    } finally { preferenceInFlight.current = false; if (scope.active && deleteScope.current === scope) setPreferenceBusy(false); }
   };
   return <div className="space-y-4">
     <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Appearance</h2><Field label="Theme" className="mt-3"><Select value={theme} onChange={(event) => setTheme(event.target.value as typeof theme)}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></Select></Field></Panel>
@@ -826,7 +934,7 @@ export function SettingsSection({ profile, onNav }: { profile: Profile | null; o
       <div className="mt-5 border-t border-zinc-200 pt-4 dark:border-zinc-800"><p className="text-[13px] font-bold">Change password</p><div className="mt-2 grid gap-2 sm:grid-cols-2"><TextInput aria-label="New password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="New password" /><TextInput aria-label="Confirm new password" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Confirm password" /></div><Btn className="mt-2" onClick={changePassword} disabled={busy}>{busy ? "Updating…" : "Update password"}</Btn></div>
       {message && <p role="status" className="mt-3 text-[12.5px] text-zinc-700 dark:text-zinc-300">{message}</p>}
     </Panel>
-    <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Privacy</h2><p className="mt-1 text-[13px] leading-relaxed text-zinc-500">Sensitive tool input is never synced. Account storage includes IDs, safe preset configuration, workflow definitions and privacy-safe usage counts only.</p><div className="mt-3 flex flex-wrap gap-2"><Check label="Remember recent tool IDs" checked={privacy.recentHistory} onChange={(value) => setPrivacy({ ...privacy, recentHistory: value })} /><Check label="Allow privacy-safe product analytics if configured" checked={privacy.analytics} onChange={(value) => setPrivacy({ ...privacy, analytics: value })} /></div><p className="mt-2 text-[12px] text-zinc-400">No analytics provider is currently configured. This preference never permits tool inputs to be collected.</p><Btn className="mt-3" onClick={() => { void savePreferences(); }}>Save preferences</Btn><Btn variant="ghost" className="mt-3" onClick={() => { void platform.recentTools.clear().then(() => setMessage("Recent tool IDs cleared.")).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not clear recent tools.")); }}>Clear recent tool IDs</Btn></Panel>
+    <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Privacy</h2><p className="mt-1 text-[13px] leading-relaxed text-zinc-500">Account storage can include workflow definitions, preset configuration, IDs and usage counts. Workflow and preset configuration may contain sensitive information; review it before saving or exporting.</p><div className="mt-3 flex flex-wrap gap-2"><Check label="Remember recent tool IDs" checked={privacy.recentHistory} onChange={(value) => setPrivacy({ ...privacy, recentHistory: value })} /><Check label="Allow privacy-safe product analytics if configured" checked={privacy.analytics} onChange={(value) => setPrivacy({ ...privacy, analytics: value })} /></div><p className="mt-2 text-[12px] text-zinc-400">Privacy preferences are stored in this browser. Check any configured analytics provider before sharing sensitive information.</p><Btn className="mt-3" disabled={preferenceBusy || deleteSessionChanged} onClick={() => { void savePreferences(); }}>{preferenceBusy ? "Saving preferences…" : "Save preferences"}</Btn>{deleteSessionChanged && <p role="status" className="mt-2 text-[12px] text-red-700 dark:text-red-300">Your session changed. Reload your account settings before saving again.</p>}{preferenceMessage && <p role="status" className="mt-2 text-[12px] text-zinc-700 dark:text-zinc-300">{preferenceMessage}</p>}<Btn variant="ghost" className="mt-3" onClick={() => { void platform.recentTools.clear().then(() => setMessage("Recent tool IDs cleared.")).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not clear recent tools.")); }}>Clear recent tool IDs</Btn></Panel>
         <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Data portability</h2><p className="mt-1 text-[13px] leading-relaxed text-zinc-500">Export your favorites, workflows, presets, pinned tools and collections as JSON, or import a previous export. Workflow and preset configuration can contain sensitive information; protect the exported file.</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Btn disabled={portBusy} onClick={() => { void exportData(); }}><Download size={13} /> {portBusy ? "Working…" : "Export data"}</Btn>
@@ -837,7 +945,7 @@ export function SettingsSection({ profile, onNav }: { profile: Profile | null; o
       </div>
       {portMessage && <p role="status" className="mt-3 text-[12.5px] text-zinc-700 dark:text-zinc-300">{portMessage}</p>}
     </Panel>
-    <Panel className="border-red-200 p-5 dark:border-red-900"><h2 className="text-[14px] font-extrabold text-red-700 dark:text-red-300">Delete account</h2><p className="mt-1 text-[12.5px] text-zinc-500">Permanently removes the authentication identity and cascades user-owned profile, favorites, workflows, presets, keys and usage data. This cannot be undone.</p><Field label="Type DELETE to confirm" className="mt-3"><TextInput value={deleteText} onChange={(event) => setDeleteText(event.target.value)} /></Field><Btn variant="danger" className="mt-2" disabled={deleteText !== "DELETE"} onClick={() => { if (deleteText === "DELETE" && window.confirm("Permanently delete your DevUtils account?")) void platform.auth.deleteAccount().then(() => onNav("/")); }}>Delete account permanently</Btn></Panel>
+    <Panel className="border-red-200 p-5 dark:border-red-900"><h2 className="text-[14px] font-extrabold text-red-700 dark:text-red-300">Delete account</h2><p className="mt-1 text-[12.5px] text-zinc-500">Permanently requests deletion of the signed-in account. This cannot be undone; some stored files or backups may require separate removal.</p><Field label="Type DELETE to confirm" className="mt-3"><TextInput value={deleteText} onChange={(event) => setDeleteText(event.target.value)} /></Field><Btn variant="danger" className="mt-2" disabled={deleteText !== "DELETE" || deleteBusy || deleteSessionChanged} onClick={() => { void deleteAccount(); }}>{deleteBusy ? "Deleting…" : "Delete account permanently"}</Btn>{deleteSessionChanged && <p role="alert" className="mt-2 text-[12px] text-red-700 dark:text-red-300">Your session changed. Check the original account before retrying; an earlier request may have completed.</p>}{deleteError && <p role="alert" className="mt-2 text-[12px] text-red-700 dark:text-red-300">{deleteError}</p>}</Panel>
   </div>;
 }
 /* ---------- Dashboard visual charts (pure CSS, no dependencies) ---------- */
