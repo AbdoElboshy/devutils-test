@@ -130,7 +130,7 @@ if (!auth.enabled) return <AccountUnavailable onNav={onNav} />;
               {section === "usage" && <UsageSection usage={usage} user={auth.user} />}
               {section === "billing" && <BillingSection />}
               {section === "teams" && <TeamsSection key={auth.user.id} user={auth.user} />}
-              {(section === "security" || section === "settings") && <SettingsSection profile={profile} onNav={onNav} />}
+              {(section === "security" || section === "settings") && <SettingsSection key={auth.user.id} profile={profile} onNav={onNav} />}
             </>
           )}
         </div>
@@ -772,6 +772,31 @@ export function SettingsSection({ profile, onNav }: { profile: Profile | null; o
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [deleteText, setDeleteText] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteSessionChanged, setDeleteSessionChanged] = useState(false);
+  const deleteInFlight = useRef(false);
+  const deleteScope = useRef<{ active: boolean; id: string } | null>(null);
+  useEffect(() => {
+    const id = auth.user?.id;
+    if (!id) return;
+    const scope = { active: true, id };
+    deleteScope.current = scope;
+    const stop = platform.auth.subscribe(user => {
+      if (scope.active && user?.id !== scope.id) { scope.active = false; setDeleteSessionChanged(true); setDeleteBusy(false); }
+    });
+    return () => { scope.active = false; stop(); };
+  }, [auth.user?.id]);
+  const deleteAccount = async () => {
+    const scope = deleteScope.current;
+    if (deleteInFlight.current || deleteText !== "DELETE" || !scope?.active || deleteSessionChanged) return;
+    if (!window.confirm(`Permanently delete the signed-in account ${auth.user?.email || scope.id}? This cannot be undone.`)) return;
+    const check = () => { if (!scope.active || deleteScope.current !== scope) throw new Error("Account changed. Check the original account before retrying; an earlier request may have completed."); };
+    deleteInFlight.current = true; setDeleteBusy(true); setDeleteError("");
+    try { await platform.auth.deleteAccount(scope.id, check); onNav("/"); }
+    catch (cause) { if (scope.active && deleteScope.current === scope) setDeleteError(`Deletion could not be confirmed. Check the account or contact support before retrying. ${cause instanceof Error ? cause.message : ""}`); }
+    finally { deleteInFlight.current = false; if (scope.active && deleteScope.current === scope) setDeleteBusy(false); }
+  };
   const [message, setMessage] = useState("");
   const [privacy, setPrivacy] = useState(getPrivacyPreferences);
   const [theme, setTheme] = useState<"light" | "dark" | "system">(profile?.theme ?? "system");
@@ -867,7 +892,7 @@ export function SettingsSection({ profile, onNav }: { profile: Profile | null; o
       </div>
       {portMessage && <p role="status" className="mt-3 text-[12.5px] text-zinc-700 dark:text-zinc-300">{portMessage}</p>}
     </Panel>
-    <Panel className="border-red-200 p-5 dark:border-red-900"><h2 className="text-[14px] font-extrabold text-red-700 dark:text-red-300">Delete account</h2><p className="mt-1 text-[12.5px] text-zinc-500">Permanently removes the authentication identity and cascades user-owned profile, favorites, workflows, presets, keys and usage data. This cannot be undone.</p><Field label="Type DELETE to confirm" className="mt-3"><TextInput value={deleteText} onChange={(event) => setDeleteText(event.target.value)} /></Field><Btn variant="danger" className="mt-2" disabled={deleteText !== "DELETE"} onClick={() => { if (deleteText === "DELETE" && window.confirm("Permanently delete your DevUtils account?")) void platform.auth.deleteAccount().then(() => onNav("/")); }}>Delete account permanently</Btn></Panel>
+    <Panel className="border-red-200 p-5 dark:border-red-900"><h2 className="text-[14px] font-extrabold text-red-700 dark:text-red-300">Delete account</h2><p className="mt-1 text-[12.5px] text-zinc-500">Permanently requests deletion of the signed-in account. This cannot be undone; some stored files or backups may require separate removal.</p><Field label="Type DELETE to confirm" className="mt-3"><TextInput value={deleteText} onChange={(event) => setDeleteText(event.target.value)} /></Field><Btn variant="danger" className="mt-2" disabled={deleteText !== "DELETE" || deleteBusy || deleteSessionChanged} onClick={() => { void deleteAccount(); }}>{deleteBusy ? "Deleting…" : "Delete account permanently"}</Btn>{deleteSessionChanged && <p role="alert" className="mt-2 text-[12px] text-red-700 dark:text-red-300">Your session changed. Check the original account before retrying; an earlier request may have completed.</p>}{deleteError && <p role="alert" className="mt-2 text-[12px] text-red-700 dark:text-red-300">{deleteError}</p>}</Panel>
   </div>;
 }
 /* ---------- Dashboard visual charts (pure CSS, no dependencies) ---------- */

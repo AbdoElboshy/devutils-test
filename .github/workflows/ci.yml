@@ -28,6 +28,7 @@ jobs:
       - run: npm run test:favorites
       - run: npm run test:account-scope
       - run: npm run test:profile-scope
+      - run: npm run test:account-delete
       - run: npm run test:favorite-ensure
       - run: npm run test:account-import
       - run: npm run test:local-merge

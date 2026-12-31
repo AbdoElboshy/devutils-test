@@ -1,5 +1,13 @@
 # Update Manifest — corrected release candidate
 
+## Account deletion identity check — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/platform/auth.ts`, `src/platform/contracts.ts`, `src/pages/account.tsx`, `UPDATE_MANIFEST.md`. Added: `server/account-delete.mjs`, `scripts/test-account-delete.mjs`, `scripts/test-account-delete-ui.tsx`. No dependency or schema changes; deploy client and server together.
+- Deletion now requires the client to send the intended account ID, compared by the server to the authenticated session immediately before the provider call. Missing IDs return 400 and mismatches return 409 without requesting deletion; old clients cannot delete until updated. This does not grant authority to delete another account. The UI names the account in the confirmation, guards duplicate clicks and observed session changes, and reports uncertain outcomes instead of silently ignoring failures.
+- Provider errors or transport failures can occur after a deletion was dispatched, so the result is explicitly uncertain; already-dispatched provider calls cannot be canceled. Deletion of Storage objects, backups and all dependent data has not been demonstrated; the UI no longer claims complete removal. Real Supabase, cross-tab and recovery tests remain required. This destructive operation was not run against real accounts.
+- HTTP and UI tests use mock provider/session/CSRF fixtures, including session mismatch, duplicate click and delayed requests. Synthetic Chromium smoke passed 72 route/viewport/theme combinations and limited axe checks on four routes, not the deletion journey. These tests do not exercise real middleware or provider cascades. Not deployed.
+
+
 ## Profile account-switch protection — 2026-12-02
 
 - Modified: `.github/workflows/ci.yml`, `package.json`, `src/platform/contracts.ts`, `src/platform/http-repositories.ts`, `src/platform/auth.ts`, `src/pages/account.tsx`, `UPDATE_MANIFEST.md`. Added: `scripts/test-profile-scope.tsx`. No schema or dependency changes.

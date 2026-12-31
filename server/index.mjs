@@ -1,3 +1,4 @@
+import { createAccountDeletion } from "./account-delete.mjs";
 import { createTeam } from "./team-create.mjs";
 import { createMyTeamInvitationsList } from "./team-invitations-list.mjs";
 import { createTeamMemberAdd } from "./team-member-add.mjs";
@@ -995,12 +996,7 @@ app.delete("/api/account/api-keys/:id", async (req, res) => {
   await audit(req.devutils.user.id, "api_key_revoked", { key_id: req.params.id });
   res.json({ ok: true });
 });
-app.delete("/api/account", async (req, res) => {
-  const r = await service.auth.admin.deleteUser(req.devutils.user.id);
-  if (r.error) return sendError(res, r.error, "Account deletion failed.");
-  clearSessionCookies(res);
-  res.json({ ok: true });
-});
+app.delete("/api/account", createAccountDeletion({ service, clearSessionCookies }));
 /* ------------------------------------------------------------------ *
  * Pinned tools + personal collections (Phase 5; same account guards,
  * user-scoped rows, RLS also enforced in PostgreSQL)

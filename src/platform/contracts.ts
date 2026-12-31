@@ -34,7 +34,7 @@ export interface AuthProvider {
   updateEmail(email: string, beforeSend?: () => void): Promise<void>;
   updateProfileMetadata(input: { displayName: string; avatarUrl?: string }, beforeSend?: () => void): Promise<void>;
   resendVerification(email: string, redirectTo: string): Promise<void>;
-  deleteAccount(): Promise<void>;
+  deleteAccount(expectedUserId: string, beforeSend?: () => void): Promise<void>;
   subscribe(listener: (user: User | null) => void): Unsubscribe;
 }
 
