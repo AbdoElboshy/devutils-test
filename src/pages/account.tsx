@@ -23,6 +23,9 @@ const sections: { id: AccountSection; label: string; icon: typeof Gauge }[] = [
 ];
 
 type AccountResource = "favorites" | "workflows" | "presets" | "recent" | "profile" | "usage" | "audit" | "keys" | "pinned" | "collections";
+const allResources: AccountResource[] = ["favorites", "workflows", "presets", "recent", "profile", "usage", "audit", "keys", "pinned", "collections"];
+type ResourceStatus = "loading" | "ready" | "error";
+const initialResourceStatus = (): Record<AccountResource, ResourceStatus> => Object.fromEntries(allResources.map(resource => [resource, "loading"])) as Record<AccountResource, ResourceStatus>;
 const sectionResources: Record<AccountSection, AccountResource[]> = {
   dashboard: ["favorites", "workflows", "presets", "recent", "profile", "usage", "audit", "pinned"],
   profile: ["profile"], favorites: ["favorites"], workflows: ["workflows"], presets: ["presets"],
@@ -44,40 +47,38 @@ export function AccountPage({ section, onNav }: { section: AccountSection; onNav
   const [keys, setKeys] = useState<ApiKeyMetadata[]>([]);
   const [pinned, setPinned] = useState<PinnedTool[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
-  const [loadingData, setLoadingData] = useState(true);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
-  const [failedResources, setFailedResources] = useState<AccountResource[]>([]);
+  const [resourceStatus, setResourceStatus] = useState(initialResourceStatus);
   const loadGeneration = useRef(0);
 
   const load = useCallback(async () => {
     const user = auth.user;
     if (!user) return;
     const generation = ++loadGeneration.current;
-    setLoadingData(true);
-    const results = await Promise.allSettled([
-      platform.favorites.list(), platform.workflows.list(), platform.presets.list(), platform.recentTools.list(),
-      platform.profile?.get() ?? Promise.resolve(null),
-      platform.usage?.summary() ?? Promise.resolve(emptyUsage()),
-      platform.audit?.list() ?? Promise.resolve([]),
-      platform.apiKeys?.list() ?? Promise.resolve([]),
-      platform.pinned.list(), platform.collections.list(),
-    ] as const);
-    if (loadGeneration.current !== generation) return;
-    const [favoriteData, workflowData, presetData, recentData, profileData, usageData, auditData, keyData, pinnedData, collectionsData] = results;
-    if (favoriteData.status === "fulfilled") setFavorites(favoriteData.value);
-    if (workflowData.status === "fulfilled") setWorkflows(workflowData.value);
-    if (presetData.status === "fulfilled") setPresets(presetData.value);
-    if (recentData.status === "fulfilled") setRecent(recentData.value.map(item => item.toolId));
-    if (profileData.status === "fulfilled") setProfile(profileData.value ?? { userId: user.id, displayName: user.displayName ?? "", avatarUrl: user.avatarUrl ?? "", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, locale: navigator.language, theme: "system", preferences: {} });
-    if (usageData.status === "fulfilled") setUsage(usageData.value);
-    if (auditData.status === "fulfilled") setAudit(auditData.value);
-    if (keyData.status === "fulfilled") setKeys(keyData.value);
-    if (pinnedData.status === "fulfilled") setPinned(pinnedData.value);
-    if (collectionsData.status === "fulfilled") setCollections(collectionsData.value);
-    const resourceNames: AccountResource[] = ["favorites", "workflows", "presets", "recent", "profile", "usage", "audit", "keys", "pinned", "collections"];
-    setFailedResources(resourceNames.filter((_, index) => results[index].status === "rejected"));
     setLoadedFor(user.id);
-    setLoadingData(false);
+    setResourceStatus(initialResourceStatus());
+    const run = async <T,>(name: AccountResource, request: () => Promise<T> | T, apply: (value: T) => void) => {
+      try {
+        const value = await request();
+        if (loadGeneration.current !== generation) return;
+        apply(value);
+        setResourceStatus(current => ({ ...current, [name]: "ready" }));
+      } catch {
+        if (loadGeneration.current === generation) setResourceStatus(current => ({ ...current, [name]: "error" }));
+      }
+    };
+    await Promise.all([
+      run("favorites", () => platform.favorites.list(), setFavorites),
+      run("workflows", () => platform.workflows.list(), setWorkflows),
+      run("presets", () => platform.presets.list(), setPresets),
+      run("recent", () => platform.recentTools.list(), rows => setRecent(rows.map(item => item.toolId))),
+      run("profile", () => platform.profile?.get() ?? null, value => setProfile(value ?? { userId: user.id, displayName: user.displayName ?? "", avatarUrl: user.avatarUrl ?? "", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, locale: navigator.language, theme: "system", preferences: {} })),
+      run("usage", () => platform.usage?.summary() ?? emptyUsage(), setUsage),
+      run("audit", () => platform.audit?.list() ?? [], setAudit),
+      run("keys", () => platform.apiKeys?.list() ?? [], setKeys),
+      run("pinned", () => platform.pinned.list(), setPinned),
+      run("collections", () => platform.collections.list(), setCollections),
+    ]);
   // Depend on stable identity, not the user object instance.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auth.user?.id]);
@@ -85,16 +86,17 @@ export function AccountPage({ section, onNav }: { section: AccountSection; onNav
   useEffect(() => { void load(); return () => { loadGeneration.current++; }; }, [load]);
 
   const refreshKeys = useCallback(async () => {
-    const user = auth.user;
-    if (!user) return;
-    try { setKeys(await (platform.apiKeys?.list() ?? [])); }
-    catch { /* keep the current list; a full reload will surface errors */ }
-  }, []);  // eslint-disable-line react-hooks/exhaustive-deps
+    if (!auth.user) return;
+    const generation = loadGeneration.current;
+    const result = await (platform.apiKeys?.list() ?? []);
+    if (generation === loadGeneration.current) setKeys(result);
+  }, [auth.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
 if (!auth.enabled) return <AccountUnavailable onNav={onNav} />;
   if (auth.loading) return <div className="mx-auto max-w-6xl px-4 py-20 text-center text-sm text-zinc-500">Checking your session…</div>;
   if (!auth.user) return <ProtectedAccountEmpty onNav={onNav} />;
-  const unavailable = sectionResources[section].filter(resource => failedResources.includes(resource));
+  const unavailable = sectionResources[section].filter(resource => resourceStatus[resource] === "error");
+  const pending = sectionResources[section].some(resource => resourceStatus[resource] === "loading");
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pb-20 pt-7 sm:px-6">
@@ -108,9 +110,9 @@ if (!auth.enabled) return <AccountUnavailable onNav={onNav} />;
         </nav>
         <div className="min-w-0">
           {!auth.user.emailVerified && <UnverifiedBanner email={auth.user.email ?? ""} />}
-          {loadingData || loadedFor !== auth.user.id ? <Panel className="p-6 text-sm text-zinc-500">Loading account data…</Panel> : unavailable.length > 0 ? (
+          {loadedFor !== auth.user.id || pending ? <Panel className="p-6 text-sm text-zinc-500">Loading account data…</Panel> : unavailable.length > 0 ? (
             <Panel className="space-y-3 p-5" >
-              <ErrorCallout title="This section is temporarily unavailable" message={`Could not load: ${unavailable.join(", ")}.`} hint="Your data has not been deleted. Other account sections may still work." />
+              <ErrorCallout title="This section is temporarily unavailable" message={`Could not load: ${unavailable.join(", ")}.`} hint="Check your connection and retry. Other account sections may still work." />
               <Btn onClick={() => { void load(); }}>Retry</Btn>
             </Panel>
           ) : (
@@ -372,12 +374,64 @@ function PresetsSection({ presets, onChanged }: { presets: SavedPreset[]; onChan
   return <AccountBlock title="Saved presets" empty="Save non-sensitive tool configuration from a supported tool to sync it here.">{presets.map((preset) => <div key={preset.id} className="flex items-center gap-3 border-b border-zinc-100 py-3 last:border-0 dark:border-zinc-800"><Bookmark size={15} className="text-emerald-500" /><div className="min-w-0 flex-1"><span className="block text-[13px] font-semibold">{preset.name}</span><span className="block text-[11.5px] text-zinc-500">{TOOL_MAP[preset.toolId]?.name ?? preset.toolId} · {Object.keys(preset.config).length} configuration values</span></div><Btn variant="ghost" className="px-2 py-1" onClick={() => { void platform.presets.remove(preset.id).then(() => onChanged()); }}><Trash2 size={13} /></Btn></div>)}</AccountBlock>;
 }
 
-function ApiKeysSection({ userId, keys, onChanged }: { userId: string; keys: ApiKeyMetadata[]; onChanged: () => Promise<void> }) {
-  const [name, setName] = useState(""); const [scopes, setScopes] = useState<ApiKeyMetadata["scopes"]>(["tools:execute"]); const [secret, setSecret] = useState("");
-  const [copied, setCopied] = useState(false); const [error, setError] = useState("");
-  const create = async () => { setError(""); setSecret(""); try { if (!platform.apiKeys) throw new Error("API-key backend unavailable."); const result = await platform.apiKeys.create({ userId, name: name.trim(), scopes }); setSecret(result.secret); setCopied(false); setName(""); await onChanged(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not create key."); } };
-  const toggle = (scope: ApiKeyMetadata["scopes"][number]) => setScopes((current) => current.includes(scope) ? current.filter((item) => item !== scope) : [...current, scope]);
-  return <div className="space-y-4"><Panel className="p-4"><h2 className="text-[14px] font-extrabold">Create API key</h2><p className="mt-1 text-[12px] text-zinc-500">The full key is returned once. Only its SHA-256 hash is stored server-side.</p><div className="mt-3 flex flex-wrap items-end gap-2"><Field label="Name" className="min-w-48 flex-1"><TextInput value={name} onChange={(event) => setName(event.target.value)} placeholder="dev-machine" maxLength={100} /></Field>{(["tools:read", "tools:execute", "workflows:execute"] as const).map((scope) => <Check key={scope} label={scope} checked={scopes.includes(scope)} onChange={() => toggle(scope)} />)}<Btn variant="primary" onClick={create} disabled={!name.trim() || !scopes.length}>Create key</Btn></div>{error && <div className="mt-3"><ErrorCallout title="Cannot create key" message={error} /></div>}{secret && <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/30"><p className="text-[12px] font-bold text-amber-800 dark:text-amber-200">Copy this key now. It cannot be displayed again.</p><div className="mt-2 flex items-start gap-2"><code className="min-w-0 flex-1 break-all rounded-lg bg-white p-2 font-mono text-[12px] dark:bg-zinc-950">{secret}</code><Btn variant="ghost" className="shrink-0 px-2 py-1" onClick={() => { void navigator.clipboard?.writeText(secret).then(() => setCopied(true)); }}>{copied ? "Copied" : "Copy"}</Btn></div></div>}</Panel><AccountBlock title="API keys" empty="No API keys yet.">{keys.map((key) => <div key={key.id} className="flex items-center gap-3 border-b border-zinc-100 py-3 last:border-0 dark:border-zinc-800"><KeyRound size={15} className="text-zinc-400" /><div className="min-w-0 flex-1"><span className="block text-[13px] font-semibold">{key.name} <code className="ml-1 font-mono text-[10px] text-zinc-400">{key.prefix}…</code></span><span className="block text-[11.5px] text-zinc-500">Created {new Date(key.createdAt).toLocaleDateString()} · Last used {key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleString() : "never"} · {key.revokedAt ? "revoked" : key.scopes.join(", ")}</span></div>{!key.revokedAt && <Btn variant="danger" className="py-1" onClick={() => { if (platform.apiKeys && confirm(`Revoke ${key.name}?`)) void platform.apiKeys.revoke(key.id).then(() => onChanged()); }}>Revoke</Btn>}</div>)}</AccountBlock></div>;
+export function ApiKeysSection({ userId, keys, onChanged, repository = platform.apiKeys }: { userId: string; keys: ApiKeyMetadata[]; onChanged: () => Promise<void>; repository?: typeof platform.apiKeys }) {
+  const [name, setName] = useState("");
+  const [scopes, setScopes] = useState<ApiKeyMetadata["scopes"]>(["tools:execute"]);
+  const [secret, setSecret] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState("");
+  const [warning, setWarning] = useState("");
+  const [busy, setBusy] = useState(false);
+  const actionInProgress = useRef(false);
+  const create = async () => {
+    if (actionInProgress.current || secret || !name.trim() || !scopes.length) return;
+    actionInProgress.current = true;
+    setBusy(true); setError(""); setWarning("");
+    try {
+      if (!repository) throw new Error("API-key backend unavailable.");
+      const result = await repository.create({ userId, name: name.trim(), scopes });
+      setSecret(result.secret); setCopied(false); setName("");
+      try { await onChanged(); } catch { setWarning("Key created, but the list could not refresh. Save this key before leaving the page."); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not create key."); }
+    finally { actionInProgress.current = false; setBusy(false); }
+  };
+  const revoke = async (key: ApiKeyMetadata) => {
+    if (actionInProgress.current || !repository || !window.confirm(`Revoke ${key.name}?`)) return;
+    actionInProgress.current = true;
+    setBusy(true); setError(""); setWarning("");
+    try {
+      await repository.revoke(key.id);
+      try { await onChanged(); } catch { setWarning("Key revoked, but the list could not refresh. Reload to see its current state."); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not revoke key."); }
+    finally { actionInProgress.current = false; setBusy(false); }
+  };
+  const copy = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(secret);
+      setCopied(true); setWarning("");
+    } catch { setCopied(false); setWarning("Could not copy automatically. Select and copy the key manually before leaving."); }
+  };
+  const toggle = (scope: ApiKeyMetadata["scopes"][number]) => setScopes(current => current.includes(scope) ? current.filter(item => item !== scope) : [...current, scope]);
+  return <div className="space-y-4">
+    <Panel className="p-4">
+      <h2 className="text-[14px] font-extrabold">Create API key</h2>
+      <p className="mt-1 text-[12px] text-zinc-500">The full key is returned once. Only its SHA-256 hash is stored server-side.</p>
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <Field label="Name" className="min-w-0 flex-1"><TextInput value={name} onChange={event => setName(event.target.value)} placeholder="dev-machine" maxLength={100} /></Field>
+        {(["tools:read", "tools:execute", "workflows:execute"] as const).map(scope => <Check key={scope} label={scope} checked={scopes.includes(scope)} onChange={() => toggle(scope)} />)}
+        <Btn variant="primary" onClick={() => { void create(); }} disabled={busy || !!secret || !name.trim() || !scopes.length}>{busy ? "Please wait…" : "Create key"}</Btn>
+      </div>
+      {error && <div className="mt-3" role="alert"><ErrorCallout title="API key request failed" message={error} /></div>}
+      {warning && <p role="alert" className="mt-3 text-[12px] text-amber-800 dark:text-amber-200">{warning}</p>}
+      {secret && <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/30">
+        <p className="text-[12px] font-bold text-amber-800 dark:text-amber-200">Save this key now. It cannot be displayed again.</p>
+        <div className="mt-2 flex items-start gap-2"><code className="min-w-0 flex-1 break-all rounded-lg bg-white p-2 font-mono text-[12px] dark:bg-zinc-950">{secret}</code><Btn variant="ghost" className="shrink-0 px-2 py-1" onClick={() => { void copy(); }}>{copied ? "Copied" : "Copy"}</Btn></div>
+        <Btn className="mt-2" disabled={busy} onClick={() => { if (window.confirm("Have you saved this key? It cannot be displayed again.")) { setSecret(""); setCopied(false); setWarning(""); } }}>I saved this key</Btn>
+      </div>}
+    </Panel>
+    <AccountBlock title="API keys" empty="No API keys yet.">{keys.map(key => <div key={key.id} className="flex flex-wrap items-center gap-3 border-b border-zinc-100 py-3 last:border-0 dark:border-zinc-800"><KeyRound size={15} className="text-zinc-400" /><div className="min-w-0 flex-1"><span className="block break-words text-[13px] font-semibold">{key.name} <code className="ml-1 font-mono text-[10px] text-zinc-400">{key.prefix}…</code></span><span className="block break-words text-[11.5px] text-zinc-500">Created {new Date(key.createdAt).toLocaleDateString()} · Last used {key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleString() : "never"} · {key.revokedAt ? "revoked" : key.scopes.join(", ")}</span></div>{!key.revokedAt && <Btn variant="danger" className="py-1" disabled={busy} onClick={() => { void revoke(key); }}>Revoke</Btn>}</div>)}</AccountBlock>
+  </div>;
 }
 
 function UsageSection({ usage, user }: { usage: UsageSummary; user: User }) {

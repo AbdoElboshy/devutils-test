@@ -101,7 +101,7 @@ try {
   assert.equal(modal.queryByRole("dialog"), null);
   assert.equal(document.activeElement, modalTrigger);
   cleanup();
-  const { AccountPage, CollectionsSection, ProfileSection } = await import("../src/pages/account");
+  const { AccountPage, ApiKeysSection, CollectionsSection, ProfileSection } = await import("../src/pages/account");
   const originalItems = platform.collections.items;
   let calls = 0;
   (platform.collections as any).items = async () => {
@@ -154,11 +154,36 @@ try {
     assert.equal(account.queryByText(/No collections yet/), null);
     fireEvent.click(account.getByRole("button", { name: "Retry" }));
     await account.findByText(/No collections yet/);
+    cleanup();
+    let resolveWorkflows!: (value: unknown[]) => void;
+    (platform.workflows as any).list = () => new Promise(resolve => { resolveWorkflows = resolve; });
+    const slowAccount = render(<PlatformAuthProvider><AccountPage section="favorites" onNav={nav} /></PlatformAuthProvider>);
+    await slowAccount.findByText(/Favorite a public tool/);
+    slowAccount.rerender(<PlatformAuthProvider><AccountPage section="workflows" onNav={nav} /></PlatformAuthProvider>);
+    assert.ok(slowAccount.getByText("Loading account data…"));
+    await act(async () => { resolveWorkflows([]); });
+    await slowAccount.findByText(/Save a workflow from the workflow library/);
   } finally {
     (platform.auth as any).enabled = originalEnabled;
     repos.forEach((repo, index) => { (repo as any).list = originalLists[index]; });
   }
-  console.log("UI interactions passed: menu, dialogs, keyboard tabs, theme, collection retry, avatar recovery and partial account failures.");
+  cleanup();
+  let keyCreations = 0;
+  const fakeRepository = {
+    create: async () => { keyCreations++; return { secret: "test-only-secret" }; },
+    revoke: async () => {},
+  };
+  const keysView = render(<ApiKeysSection userId="test-user" keys={[]} repository={fakeRepository as any} onChanged={async () => { throw new Error("list unavailable"); }} />);
+  fireEvent.change(keysView.getByLabelText("Name"), { target: { value: "test key" } });
+  fireEvent.click(keysView.getByRole("button", { name: "Create key" }));
+  await keysView.findByText("test-only-secret");
+  await keysView.findByText(/Key created, but the list could not refresh/);
+  assert.equal((keysView.getByRole("button", { name: "Create key" }) as HTMLButtonElement).disabled, true);
+  assert.equal(keyCreations, 1);
+  fireEvent.click(keysView.getByRole("button", { name: "Copy" }));
+  await keysView.findByText(/Could not copy automatically/);
+  assert.ok(keysView.getByText("test-only-secret"));
+  console.log("UI interactions passed: menus, dialogs, tabs, theme, account loading and API-key feedback.");
 } finally {
   (platform.auth as any).subscribe = subscribe;
   cleanup();

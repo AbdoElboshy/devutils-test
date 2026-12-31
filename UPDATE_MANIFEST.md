@@ -243,3 +243,15 @@ provider-side and database state are not backed up or restored by that revert.
   Error copy avoids claiming that a failed request could not have changed state.
 - `scripts/test-ui-interactions.tsx`: DOM-level keyboard/focus regression checks.
   Real browser, screen-reader, zoom and mobile testing are still required.
+
+## Account resilience and API key feedback
+
+- `src/pages/account.tsx`: account resources settle independently so a slow
+  request no longer holds unrelated sections loading; failures remain scoped and
+  stale account responses are ignored. Retry restarts the resource requests.
+- API key creation preserves the one-time secret even if refreshing the key list
+  fails, prevents accidental duplicate creation, reports clipboard/revoke errors,
+  and requires an explicit acknowledgement before dismissing the secret.
+- `scripts/test-ui-interactions.tsx`: mocked DOM tests for a slow unrelated
+  request and one-time-key behavior after refresh/copy failures. No live API keys
+  are created. Real browser, auth and backend integration tests remain required.
