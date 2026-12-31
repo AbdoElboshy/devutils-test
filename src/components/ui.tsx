@@ -43,33 +43,38 @@ export function usePreferenceStorage<T>(key: "du:theme", initial: T): [T, (v: T 
   return [val, set];
 }
 
+function reportSaveError(cause: unknown) {
+  const message = cause instanceof Error ? cause.message : "Could not update saved data. Please try again.";
+  window.dispatchEvent(new CustomEvent("du:save-error", { detail: message }));
+}
+
 export function useFavorites() {
   const [favs, setFavs] = useState<string[]>([]);
   useEffect(() => platform.favorites.subscribe((items) => {
     setFavs(items.filter((item) => item.kind === "tool").map((item) => item.targetId));
   }), []);
-  const toggle = useCallback((id: string) => { void platform.favorites.toggle("tool", id); }, []);
+  const toggle = useCallback((id: string) => { void platform.favorites.toggle("tool", id).catch(reportSaveError); }, []);
   return { favs, toggle, has: (id: string) => favs.includes(id) };
 }
 
 export function useEntityFavorite(kind: "tool" | "toolkit" | "workflow" | "integration", targetId: string) {
   const [active, setActive] = useState(false);
   useEffect(() => platform.favorites.subscribe((items) => setActive(items.some((item) => item.kind === kind && item.targetId === targetId))), [kind, targetId]);
-  const toggle = useCallback(() => { void platform.favorites.toggle(kind, targetId); }, [kind, targetId]);
+  const toggle = useCallback(() => { void platform.favorites.toggle(kind, targetId).catch(reportSaveError); }, [kind, targetId]);
   return { active, toggle };
 }
 
 export function useRecents() {
   const [recents, setRecents] = useState<string[]>([]);
   useEffect(() => platform.recentTools.subscribe((items) => setRecents(items.map((item) => item.toolId))), []);
-  const push = useCallback((id: string) => { void platform.recentTools.record(id); }, []);
+  const push = useCallback((id: string) => { void platform.recentTools.record(id).catch(reportSaveError); }, []);
   return { recents, push };
 }
 
 export function usePinned() {
   const [pinned, setPinned] = useState<string[]>([]);
   useEffect(() => platform.pinned.subscribe((items) => setPinned(items.map((item) => item.toolId))), []);
-  const toggle = useCallback((id: string) => { void (pinned.includes(id) ? platform.pinned.unpin(id) : platform.pinned.pin(id)); }, [pinned]);
+  const toggle = useCallback((id: string) => { void (pinned.includes(id) ? platform.pinned.unpin(id) : platform.pinned.pin(id)).catch(reportSaveError); }, [pinned]);
   return { pinned, toggle, has: (id: string) => pinned.includes(id) };
 }
 

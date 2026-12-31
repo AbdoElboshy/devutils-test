@@ -110,6 +110,17 @@ function titleFor(route: string): string {
   return "Not found — DevUtils";
 }
 
+function SaveErrorNotice() {
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    const receive = (event: Event) => setMessage((event as CustomEvent<string>).detail);
+    window.addEventListener("du:save-error", receive);
+    return () => window.removeEventListener("du:save-error", receive);
+  }, []);
+  if (!message) return null;
+  return <div role="alert" className="mx-auto mt-3 flex max-w-6xl items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200"><span>{message}</span><button type="button" onClick={() => setMessage("")} aria-label="Dismiss error" className="font-semibold underline">Dismiss</button></div>;
+}
+
 export default function App() {
   const [route, setRoute] = useState<string>(() => pathFromHash());
   const [palette, setPalette] = useState(false);
@@ -211,6 +222,7 @@ export default function App() {
   return (
     <div className="du-app min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
       <Header route={route} onNav={navigate} onOpenSearch={() => setPalette(true)} />
+      <SaveErrorNotice />
       <main>
         <RouteView route={route} onNav={navigate} onSearch={() => setPalette(true)} />
       </main>

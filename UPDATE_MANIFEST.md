@@ -1,6 +1,13 @@
 # Update Manifest — corrected release candidate
 
 
+## Account-switch stale response protection — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `src/App.tsx`, `src/components/presets.tsx`, `src/components/ui.tsx`, `src/pages/account.tsx`, `src/pages/workflows.tsx`, `src/platform/adaptive-repositories.ts`, `src/platform/http-repositories.ts`, `src/platform/http.ts`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`. Added: `scripts/test-account-scope.ts`. No deleted files, dependency, database, server API or environment changes.
+- Adaptive subscriptions now ignore callbacks from superseded bindings; favorites, recents, workflows, presets, pins and collections check account scope around mutations and refreshes. Dispatch is rechecked after CSRF initialization and before a retry. A change detected after a request was sent reports an uncertain result rather than claiming it failed or retrying automatically. Favorite/pin and preset failures now reach accessible UI feedback.
+- Added mocked-HTTP tests for six repository types, delayed responses, pending CSRF, account changes before refresh and stale source callbacks; included in CI. Browser smoke uses synthetic accounts. These client guards are not a substitute for server authorization, cannot cancel an already-dispatched operation, and do not prove isolation or cross-tab timing with real provider sessions. Two-account live tests remain required. Not deployed.
+
+
 ## Authentication state correctness — 2026-12-02
 
 - Modified: `src/platform/auth.ts`, `src/platform/auth-context.tsx`, `src/platform/contracts.ts`, `src/pages/auth.tsx`, `src/App.tsx`, `scripts/test-ui-interactions.tsx`, `scripts/test-browser-ui.mjs`, `UPDATE_MANIFEST.md`. No added/deleted files, dependencies, database, server API or environment changes.

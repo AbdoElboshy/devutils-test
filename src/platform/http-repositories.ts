@@ -58,43 +58,63 @@ export class HttpFavoritesRepository implements FavoritesRepository {
     await apiFetch("/api/account/favorites/toggle", {
       method: "POST",
       body: JSON.stringify({ kind, targetId }),
-    });
+    }, () => { if (generation !== this.generation) throw new Error("Account changed during the operation; refresh and check the result."); });
+    if (generation !== this.generation) throw new Error("Account changed during the operation; refresh and check the result.");
     const next = await this.fetchFresh(generation);
-    if (generation === this.generation) this.channel.emit(next);
+    if (generation !== this.generation) throw new Error("Account changed during the operation; refresh and check the result.");
+    this.channel.emit(next);
     return next;
   }
 
   subscribe(listener: Listener<Favorite>) {
     const generation = this.generation;
+    let active = true;
     const unsubscribe = this.channel.subscribe((items) => {
-      if (generation === this.generation) listener(items);
+      if (active && generation === this.generation) listener(items);
     });
     void this.list()
-      .then((items) => { if (generation === this.generation) listener(items); })
-      .catch(() => { if (generation === this.generation) listener([]); });
-    return unsubscribe;
+      .then((items) => { if (active && generation === this.generation) listener(items); })
+      .catch(() => { if (active && generation === this.generation) listener([]); });
+    return () => { active = false; unsubscribe(); };
   }
 }
+// Reject stale mutation completions rather than refreshing or publishing into a new account.
+class AccountScope {
+  private id: string | null | undefined;
+  private generation = 0;
+  set(id: string | null) { if (this.id !== id) { this.id = id; this.generation++; } }
+  capture() { return this.generation; }
+  check(generation: number) { if (generation !== this.generation) throw new Error("Account changed during the operation; refresh and check the result."); }
+  isCurrent(generation: number) { return generation === this.generation; }
+}
+
 export class HttpRecentToolsRepository implements RecentToolsRepository {
-  channel = new Channel<RecentTool>(); async list() { return (await apiFetch<Record<string, unknown>[]>("/api/account/recent")).map((row) => ({ toolId: String(row.tool_id), openedAt: String(row.opened_at) })); }
-  async record(toolId: string) { await apiFetch("/api/account/recent", { method: "POST", body: JSON.stringify({ toolId }) }); const next = await this.list(); this.channel.emit(next); return next; }
-  async clear() { await apiFetch("/api/account/recent", { method: "DELETE" }); this.channel.emit([]); }
-  subscribe(listener: Listener<RecentTool>) { void this.list().then(listener).catch(() => listener([])); return this.channel.subscribe(listener); }
+  channel = new Channel<RecentTool>();
+  private scope = new AccountScope();
+  setUserScope(id: string | null) { this.scope.set(id); }
+  async list() { return (await apiFetch<Record<string, unknown>[]>("/api/account/recent")).map((row) => ({ toolId: String(row.tool_id), openedAt: String(row.opened_at) })); }
+  async record(toolId: string) { const generation = this.scope.capture(); await apiFetch("/api/account/recent", { method: "POST", body: JSON.stringify({ toolId }) }, () => this.scope.check(generation)); this.scope.check(generation); const next = await this.list(); this.scope.check(generation); this.channel.emit(next); return next; }
+  async clear() { const generation = this.scope.capture(); await apiFetch("/api/account/recent", { method: "DELETE" }, () => this.scope.check(generation)); this.scope.check(generation); this.channel.emit([]); }
+  subscribe(listener: Listener<RecentTool>) { const generation = this.scope.capture(); let active = true; void this.list().then((items) => { if (active && this.scope.isCurrent(generation)) listener(items); }).catch(() => { if (active && this.scope.isCurrent(generation)) listener([]); }); const stop = this.channel.subscribe((items) => { if (this.scope.isCurrent(generation)) listener(items); }); return () => { active = false; stop(); }; }
 }
 export class HttpWorkflowRepository implements WorkflowRepository {
   channel = new Channel<SavedWorkflow>();
+  private scope = new AccountScope();
+  setUserScope(id: string | null) { this.scope.set(id); }
   async list() { return (await apiFetch<Record<string, unknown>[]>("/api/account/workflows")).map((row) => ({ id: String(row.id), name: String(row.name), description: String(row.description ?? ""), steps: row.steps as SavedWorkflow["steps"] ?? [], source: row.source as SavedWorkflow["source"], createdAt: String(row.created_at), updatedAt: String(row.updated_at), version: 1 as const })); }
   async get(id: string) { return (await this.list()).find((item) => item.id === id) ?? null; }
-  async save(value: SavedWorkflow) { await apiFetch(`/api/account/workflows/${encodeURIComponent(value.id)}`, { method: "PUT", body: JSON.stringify(value) }); const next = await this.list(); this.channel.emit(next); return next.find((item) => item.id === value.id) ?? value; }
-  async remove(id: string) { await apiFetch(`/api/account/workflows/${encodeURIComponent(id)}`, { method: "DELETE" }); this.channel.emit(await this.list()); }
-  subscribe(listener: Listener<SavedWorkflow>) { void this.list().then(listener).catch(() => listener([])); return this.channel.subscribe(listener); }
+  async save(value: SavedWorkflow) { const generation = this.scope.capture(); await apiFetch(`/api/account/workflows/${encodeURIComponent(value.id)}`, { method: "PUT", body: JSON.stringify(value) }, () => this.scope.check(generation)); this.scope.check(generation); const next = await this.list(); this.scope.check(generation); this.channel.emit(next); return next.find((item) => item.id === value.id) ?? value; }
+  async remove(id: string) { const generation = this.scope.capture(); await apiFetch(`/api/account/workflows/${encodeURIComponent(id)}`, { method: "DELETE" }, () => this.scope.check(generation)); this.scope.check(generation); const next = await this.list(); this.scope.check(generation); this.channel.emit(next); }
+  subscribe(listener: Listener<SavedWorkflow>) { const generation = this.scope.capture(); let active = true; void this.list().then((items) => { if (active && this.scope.isCurrent(generation)) listener(items); }).catch(() => { if (active && this.scope.isCurrent(generation)) listener([]); }); const stop = this.channel.subscribe((items) => { if (this.scope.isCurrent(generation)) listener(items); }); return () => { active = false; stop(); }; }
 }
 export class HttpPresetRepository implements PresetRepository {
   channel = new Channel<SavedPreset>();
+  private scope = new AccountScope();
+  setUserScope(id: string | null) { this.scope.set(id); }
   async list(toolId?: string) { const rows = await apiFetch<Record<string, unknown>[]>(`/api/account/presets${toolId ? `?toolId=${encodeURIComponent(toolId)}` : ""}`); return rows.map((row) => ({ id: String(row.id), toolId: String(row.tool_id), name: String(row.name), config: row.config as SavedPreset["config"] ?? {}, createdAt: String(row.created_at), updatedAt: String(row.updated_at), version: 1 as const })); }
-  async save(value: SavedPreset) { await apiFetch(`/api/account/presets/${encodeURIComponent(value.id)}`, { method: "PUT", body: JSON.stringify(value) }); const next = await this.list(); this.channel.emit(next); return next.find((item) => item.id === value.id) ?? value; }
-  async remove(id: string) { await apiFetch(`/api/account/presets/${encodeURIComponent(id)}`, { method: "DELETE" }); this.channel.emit(await this.list()); }
-  subscribe(listener: Listener<SavedPreset>) { void this.list().then(listener).catch(() => listener([])); return this.channel.subscribe(listener); }
+  async save(value: SavedPreset) { const generation = this.scope.capture(); await apiFetch(`/api/account/presets/${encodeURIComponent(value.id)}`, { method: "PUT", body: JSON.stringify(value) }, () => this.scope.check(generation)); this.scope.check(generation); const next = await this.list(); this.scope.check(generation); this.channel.emit(next); return next.find((item) => item.id === value.id) ?? value; }
+  async remove(id: string) { const generation = this.scope.capture(); await apiFetch(`/api/account/presets/${encodeURIComponent(id)}`, { method: "DELETE" }, () => this.scope.check(generation)); this.scope.check(generation); const next = await this.list(); this.scope.check(generation); this.channel.emit(next); }
+  subscribe(listener: Listener<SavedPreset>) { const generation = this.scope.capture(); let active = true; void this.list().then((items) => { if (active && this.scope.isCurrent(generation)) listener(items); }).catch(() => { if (active && this.scope.isCurrent(generation)) listener([]); }); const stop = this.channel.subscribe((items) => { if (this.scope.isCurrent(generation)) listener(items); }); return () => { active = false; stop(); }; }
 }
 export class HttpApiKeyRepository implements ApiKeyRepository {
   async list() { return (await apiFetch<Record<string, unknown>[]>("/api/account/api-keys")).map((row) => ({ id: String(row.id), name: String(row.name), prefix: String(row.prefix), scopes: row.scopes as ApiKeyMetadata["scopes"], createdAt: String(row.created_at), lastUsedAt: row.last_used_at ? String(row.last_used_at) : null, revokedAt: row.revoked_at ? String(row.revoked_at) : null })); }
@@ -140,14 +160,22 @@ private async fetchFresh(): Promise<PinnedTool[]> {
     return next;
   }
 
-async pin(toolId: string): Promise<PinnedTool[]> { await apiFetch(`/api/account/pinned/${encodeURIComponent(toolId)}`, { method: "POST" }); const next = await this.fetchFresh(); this.channel.emit(next); return next; }
-  async unpin(toolId: string): Promise<PinnedTool[]> { await apiFetch(`/api/account/pinned/${encodeURIComponent(toolId)}`, { method: "DELETE" }); const next = await this.fetchFresh(); this.channel.emit(next); return next; }
-  async reorder(toolIds: string[]): Promise<PinnedTool[]> { await apiFetch("/api/account/pinned", { method: "PUT", body: JSON.stringify({ toolIds }) }); const next = await this.fetchFresh(); this.channel.emit(next); return next; }
+private checkScope(generation: number) { if (generation !== this.generation) throw new Error("Account changed during the operation; refresh and check the result."); }
+  private async mutate(path: string, init: RequestInit): Promise<PinnedTool[]> {
+    const generation = this.generation;
+    await apiFetch(path, init, () => this.checkScope(generation)); this.checkScope(generation);
+    const next = await this.fetchFresh(); this.checkScope(generation);
+    this.channel.emit(next); return next;
+  }
+  async pin(toolId: string): Promise<PinnedTool[]> { return this.mutate(`/api/account/pinned/${encodeURIComponent(toolId)}`, { method: "POST" }); }
+  async unpin(toolId: string): Promise<PinnedTool[]> { return this.mutate(`/api/account/pinned/${encodeURIComponent(toolId)}`, { method: "DELETE" }); }
+  async reorder(toolIds: string[]): Promise<PinnedTool[]> { return this.mutate("/api/account/pinned", { method: "PUT", body: JSON.stringify({ toolIds }) }); }
   subscribe(listener: (pinned: PinnedTool[]) => void): Unsubscribe {
     const generation = this.generation;
-    const unsubscribe = this.channel.subscribe((items) => { if (generation === this.generation) listener(items); });
-    void this.list().then((items) => { if (generation === this.generation) listener(items); }).catch(() => { if (generation === this.generation) listener([]); });
-    return unsubscribe;
+    let active = true;
+    const unsubscribe = this.channel.subscribe((items) => { if (active && generation === this.generation) listener(items); });
+    void this.list().then((items) => { if (active && generation === this.generation) listener(items); }).catch(() => { if (active && generation === this.generation) listener([]); });
+    return () => { active = false; unsubscribe(); };
   }
 }
 
@@ -182,16 +210,18 @@ private async fetchFresh(): Promise<Collection[]> {
     return next;
   }
 
-async create(input: { name: string; description?: string }): Promise<Collection> { const row = await apiFetch<Record<string, unknown>>("/api/account/collections", { method: "POST", body: JSON.stringify(input) }); this.cache = null; this.channel.emit(await this.list()); return this.collectionRow(row); }
-  async update(id: string, patch: { name?: string; description?: string }): Promise<Collection> { const row = await apiFetch<Record<string, unknown>>(`/api/account/collections/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(patch) }); this.channel.emit(await this.fetchFresh()); return this.collectionRow(row); }
-  async remove(id: string): Promise<void> { await apiFetch(`/api/account/collections/${encodeURIComponent(id)}`, { method: "DELETE" }); this.channel.emit(await this.fetchFresh()); }
-  async items(collectionId: string): Promise<CollectionItem[]> { return (await apiFetch<Record<string, unknown>[]>(`/api/account/collections/${encodeURIComponent(collectionId)}/items`)).map(this.itemRow); }
-  async addItem(collectionId: string, kind: Favorite["kind"], targetId: string): Promise<CollectionItem[]> { await apiFetch(`/api/account/collections/${encodeURIComponent(collectionId)}/items`, { method: "POST", body: JSON.stringify({ kind, targetId }) }); return this.items(collectionId); }
-  async removeItem(collectionId: string, targetId: string): Promise<CollectionItem[]> { await apiFetch(`/api/account/collections/${encodeURIComponent(collectionId)}/items/${encodeURIComponent(targetId)}`, { method: "DELETE" }); return this.items(collectionId); }
+private checkScope(generation: number) { if (generation !== this.generation) throw new Error("Account changed during the operation; refresh and check the result."); }
+  async create(input: { name: string; description?: string }): Promise<Collection> { const generation = this.generation; const row = await apiFetch<Record<string, unknown>>("/api/account/collections", { method: "POST", body: JSON.stringify(input) }, () => this.checkScope(generation)); this.checkScope(generation); const next = await this.fetchFresh(); this.checkScope(generation); this.channel.emit(next); return this.collectionRow(row); }
+  async update(id: string, patch: { name?: string; description?: string }): Promise<Collection> { const generation = this.generation; const row = await apiFetch<Record<string, unknown>>(`/api/account/collections/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(patch) }, () => this.checkScope(generation)); this.checkScope(generation); const next = await this.fetchFresh(); this.checkScope(generation); this.channel.emit(next); return this.collectionRow(row); }
+  async remove(id: string): Promise<void> { const generation = this.generation; await apiFetch(`/api/account/collections/${encodeURIComponent(id)}`, { method: "DELETE" }, () => this.checkScope(generation)); this.checkScope(generation); const next = await this.fetchFresh(); this.checkScope(generation); this.channel.emit(next); }
+  async items(collectionId: string): Promise<CollectionItem[]> { const generation = this.generation; const next = (await apiFetch<Record<string, unknown>[]>(`/api/account/collections/${encodeURIComponent(collectionId)}/items`)).map(this.itemRow); this.checkScope(generation); return next; }
+  async addItem(collectionId: string, kind: Favorite["kind"], targetId: string): Promise<CollectionItem[]> { const generation = this.generation; await apiFetch(`/api/account/collections/${encodeURIComponent(collectionId)}/items`, { method: "POST", body: JSON.stringify({ kind, targetId }) }, () => this.checkScope(generation)); this.checkScope(generation); const next = await this.items(collectionId); this.checkScope(generation); return next; }
+  async removeItem(collectionId: string, targetId: string): Promise<CollectionItem[]> { const generation = this.generation; await apiFetch(`/api/account/collections/${encodeURIComponent(collectionId)}/items/${encodeURIComponent(targetId)}`, { method: "DELETE" }, () => this.checkScope(generation)); this.checkScope(generation); const next = await this.items(collectionId); this.checkScope(generation); return next; }
   subscribe(listener: Listener<Collection>): Unsubscribe {
     const generation = this.generation;
-    const unsubscribe = this.channel.subscribe((items) => { if (generation === this.generation) listener(items); });
-    void this.list().then((items) => { if (generation === this.generation) listener(items); }).catch(() => { if (generation === this.generation) listener([]); });
-    return unsubscribe;
+    let active = true;
+    const unsubscribe = this.channel.subscribe((items) => { if (active && generation === this.generation) listener(items); });
+    void this.list().then((items) => { if (active && generation === this.generation) listener(items); }).catch(() => { if (active && generation === this.generation) listener([]); });
+    return () => { active = false; unsubscribe(); };
   }
 }

@@ -348,7 +348,40 @@ try {
     (platform.auth as any).subscribe = subscribe;
     cleanup();
   }
-  console.log("UI interactions passed: auth state, menus, dialogs, tabs, account loading, API-key feedback, workflows, API builder and deletion safeguards.");
+  const { PresetControl } = await import("../src/components/presets");
+  const previousPresetSubscribe = platform.presets.subscribe;
+  const previousPresetSave = platform.presets.save;
+  try {
+    (platform.presets as any).subscribe = (listener: (items: unknown[]) => void) => { listener([]); return () => {}; };
+    (platform.presets as any).save = async () => { throw new Error("Account changed during the operation; refresh and check the result."); };
+    const presetView = render(<PresetControl toolId="json" config={{}} onApply={() => {}} />);
+    fireEvent.change(presetView.getByPlaceholderText("Preset name"), { target: { value: "My preset" } });
+    fireEvent.click(presetView.getByRole("button", { name: "Save" }));
+    await presetView.findByRole("alert");
+    assert.equal((presetView.getByPlaceholderText("Preset name") as HTMLInputElement).value, "My preset");
+    assert.match(presetView.getByRole("alert").textContent!, /Account changed/);
+  } finally {
+    (platform.presets as any).subscribe = previousPresetSubscribe;
+    (platform.presets as any).save = previousPresetSave;
+    cleanup();
+  }
+  const { useFavorites } = await import("../src/components/ui");
+  const oldToggle = platform.favorites.toggle;
+  let saveFailure = "";
+  const listenFailure = (event: Event) => { saveFailure = (event as CustomEvent<string>).detail; };
+  window.addEventListener("du:save-error", listenFailure);
+  try {
+    (platform.favorites as any).toggle = async () => { throw new Error("Favorite failed"); };
+    function FavoriteHarness() { const favorite = useFavorites(); return <button onClick={() => favorite.toggle("json")}>Favorite</button>; }
+    const view = render(<FavoriteHarness />);
+    fireEvent.click(view.getByRole("button", { name: "Favorite" }));
+    await waitFor(() => assert.equal(saveFailure, "Favorite failed"));
+  } finally {
+    (platform.favorites as any).toggle = oldToggle;
+    window.removeEventListener("du:save-error", listenFailure);
+    cleanup();
+  }
+  console.log("UI interactions passed: auth state, menus, dialogs, account loading, saved-data errors, workflows and API builder.");
 } finally {
   (platform.auth as any).subscribe = subscribe;
   cleanup();

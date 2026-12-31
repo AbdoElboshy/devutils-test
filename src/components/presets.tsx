@@ -22,6 +22,7 @@ export function PresetControl({
 
   useEffect(() => platform.presets.subscribe((items) => setPresets(items.filter((item) => item.toolId === toolId))), [toolId]);
 
+  const failed = (cause: unknown) => setError(cause instanceof Error ? cause.message : "Could not update the preset.");
   const overLimit = planLimit !== null && presets.length >= planLimit;
 
   const save = (presetName: string, presetId?: string): SavedPreset | null => {
@@ -40,7 +41,7 @@ export function PresetControl({
       updatedAt: now,
       version: 1 as const,
     };
-    void platform.presets.save(savedPreset).then((preset) => { setSelected(preset.id); setName(""); });
+    void platform.presets.save(savedPreset).then((preset) => { setSelected(preset.id); setName(""); }).catch(failed);
     return savedPreset;
   };
 
@@ -54,8 +55,7 @@ export function PresetControl({
     const trimmed = name.trim();
     if (!trimmed) { setError("Enter a new name first."); return; }
     setError("");
-    void platform.presets.save({ ...preset, name: trimmed.slice(0, 100), updatedAt: new Date().toISOString() });
-    setName("");
+    void platform.presets.save({ ...preset, name: trimmed.slice(0, 100), updatedAt: new Date().toISOString() }).then(() => setName("")).catch(failed);
   };
 
   const duplicate = (preset: SavedPreset) => {
@@ -63,7 +63,7 @@ export function PresetControl({
     setError("");
     const now = new Date().toISOString();
     const id = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${toolId}-${Date.now()}`;
-    void platform.presets.save({ id, toolId, name: `${preset.name} copy`.slice(0, 100), config: preset.config, createdAt: now, updatedAt: now, version: 1 });
+    void platform.presets.save({ id, toolId, name: `${preset.name} copy`.slice(0, 100), config: preset.config, createdAt: now, updatedAt: now, version: 1 }).catch(failed);
   };
 
   const exportPreset = (preset: SavedPreset) => {
@@ -78,9 +78,9 @@ export function PresetControl({
         setError("");
         const now = new Date().toISOString();
         const id = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${toolId}-${Date.now()}`;
-        void platform.presets.save({ id, toolId, name: parsed.name, config: parsed.config, createdAt: now, updatedAt: now, version: 1 });
+        void platform.presets.save({ id, toolId, name: parsed.name, config: parsed.config, createdAt: now, updatedAt: now, version: 1 }).catch(failed);
       } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not read the preset file."); }
-    });
+    }).catch(failed);
   };
 
   return (
@@ -98,14 +98,14 @@ export function PresetControl({
           <Btn variant="ghost" className="px-2 py-1.5" title={`Rename "${presets.find((x) => x.id === selected)?.name ?? ""}" to the name typed above`} onClick={() => { const preset = presets.find((x) => x.id === selected); if (preset) rename(preset); }}><Pencil size={14} /></Btn>
           <Btn variant="ghost" className="px-2 py-1.5" title="Duplicate the selected preset" onClick={() => { const preset = presets.find((x) => x.id === selected); if (preset) duplicate(preset); }}><Copy size={14} /></Btn>
           <Btn variant="ghost" className="px-2 py-1.5" title="Export the selected preset as a JSON file" onClick={() => { const preset = presets.find((x) => x.id === selected); if (preset) exportPreset(preset); }}><Download size={14} /></Btn>
-          <Btn variant="ghost" className="px-2 py-1.5" title="Delete the selected preset" onClick={() => { void platform.presets.remove(selected); setSelected(""); }}><Trash2 size={14} /></Btn>
+          <Btn variant="ghost" className="px-2 py-1.5" title="Delete the selected preset" onClick={() => { void platform.presets.remove(selected).then(() => setSelected("")).catch(failed); }}><Trash2 size={14} /></Btn>
         </>
       )}
       <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800" title="Import a preset JSON file">
         <Upload size={14} /> Import
         <input type="file" accept=".json,application/json" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) importPreset(file); event.target.value = ""; }} />
       </label>
-      {error && <span className="w-full px-1 text-[11px] text-red-500">{error}</span>}
+      {error && <span role="alert" className="w-full px-1 text-[11px] text-red-500">{error}</span>}
       <span className="w-full px-1 text-[11px] text-zinc-600 dark:text-zinc-400">Configuration only. Tool input and sensitive values are never saved.</span>
     </div>
   );
