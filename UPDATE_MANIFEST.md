@@ -1,5 +1,13 @@
 # Update Manifest — corrected release candidate
 
+## Team creation uncertainty and button labels — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/pages/account.tsx`, `src/components/ui.tsx`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`. Added: `server/team-create.mjs`, `scripts/test-team-create.mjs`. No schema or dependency changes; deploy server and client together.
+- Team creation no longer deletes a newly created team when owner membership insertion fails or its result is uncertain. It reports uncertainty, gives a team reference when available, and advises checking and contacting support before retrying. Successful creation is not reported as failed solely on an audit exception. **This is not an atomic fix:** it can leave a team without owner membership, invisible to the normal roster; recovery requires investigation, not blind retry or deletion.
+- Team-name input and create button have accessible names; the shared Btn component now forwards explicitly supplied `aria-label`, including the existing shared-workflow delete label and the new shared-collection delete label.
+- Tests inject mocked plans, repositories, transport and audit failures and verify the UI warning. Synthetic Chromium smoke passed 72 route/viewport/theme combinations and limited axe checks on four routes; it does not include a team journey. No provider, real-account, concurrency or recovery test was performed. Team functionality remains unverified and should not be enabled on this basis. Not deployed.
+
+
 ## Team member and invitation lookup hardening — 2026-12-02
 
 - Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `UPDATE_MANIFEST.md`. Added: `server/team-member-add.mjs`, `server/team-invitations-list.mjs`, `scripts/test-team-member-add.mjs`, `scripts/test-team-invitations-list.mjs`. No schema or dependency changes.

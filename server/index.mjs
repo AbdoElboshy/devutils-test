@@ -1,3 +1,4 @@
+import { createTeam } from "./team-create.mjs";
 import { createMyTeamInvitationsList } from "./team-invitations-list.mjs";
 import { createTeamMemberAdd } from "./team-member-add.mjs";
 import { teamInvitationUnavailable, teamOwnershipUnavailable } from "./team-changes-unavailable.mjs";
@@ -896,20 +897,7 @@ app.get("/api/account/teams", async (req, res) => {
   } catch (error) { sendError(res, error, "Team lookup unavailable."); }
 });
 
-app.post("/api/account/teams", async (req, res) => {
-  const name = String(req.body?.name ?? "").trim().slice(0, 100);
-  if (!name) return res.status(400).json({ error: "Team name must be 1-100 characters." });
-  try {
-    const planId = await planOfUser(req.devutils.user.id);
-    if (!planAllowsTeams(planId)) return res.status(403).json({ error: "Team workspaces require the team or enterprise plan." });
-    const t = await service.from("teams").insert({ name, owner_user_id: req.devutils.user.id }).select("id,name,created_at").single();
-    if (t.error) return sendError(res, t.error, "Team creation failed.");
-    const m = await service.from("team_members").insert({ team_id: t.data.id, user_id: req.devutils.user.id, role: "owner" });
-    if (m.error) { await service.from("teams").delete().eq("id", t.data.id); return sendError(res, m.error, "Team creation failed."); }
-    await audit(req.devutils.user.id, "team_created", { team_id: t.data.id });
-    res.json({ team: { ...t.data, role: "owner", memberCount: 1 } });
-  } catch (error) { sendError(res, error, "Team creation failed."); }
-});
+app.post("/api/account/teams", createTeam({ service, planOfUser, planAllowsTeams, audit, sendError }));
 
 /* p12b: member roster for the team management UI. Members-only;
    display names come from profiles (no emails in the roster, by design). */

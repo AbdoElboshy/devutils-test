@@ -181,11 +181,11 @@ export function Toggle({ label, checked, onChange }: { label: string; checked: b
   );
 }
 
-export function Btn({ children, onClick, variant = "secondary", className, title, disabled, type = "button" }: {
-  children: ReactNode; onClick?: () => void; variant?: "primary" | "secondary" | "ghost" | "danger"; className?: string; title?: string; disabled?: boolean; type?: "button" | "submit" | "reset";
+export function Btn({ children, onClick, variant = "secondary", className, title, disabled, type = "button", "aria-label": ariaLabel }: {
+  children: ReactNode; onClick?: () => void; variant?: "primary" | "secondary" | "ghost" | "danger"; className?: string; title?: string; disabled?: boolean; type?: "button" | "submit" | "reset"; "aria-label"?: string;
 }) {
   return (
-    <button type={type} title={title} disabled={disabled} onClick={onClick}
+    <button type={type} title={title} disabled={disabled} onClick={onClick} aria-label={ariaLabel}
       className={cn(
         "du-btn inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-medium transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40",
         variant === "primary" && "du-btn-primary bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-emerald-600 dark:text-white dark:hover:bg-emerald-500",

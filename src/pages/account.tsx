@@ -632,8 +632,8 @@ return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</
     <p className="mt-1 text-[12.5px] text-zinc-500">Member limit on this plan: {memberLimit === null ? "unlimited" : memberLimit}. Members are added by their account email address.</p>
     {error ? <div role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-[12.5px] text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{error}</div> : null}
     <div className="mt-4 flex gap-2">
-      <input className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" placeholder="New team name" value={name} onChange={(event) => setName(event.target.value)} />
-      <Btn variant="primary" disabled={busy || !name.trim()} onClick={() => { const chosen = name.trim(); void act(async () => { await apiFetch("/api/account/teams", { method: "POST", body: JSON.stringify({ name: chosen }) }); setName(""); }); }}>Create</Btn>
+      <input className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" aria-label="New team name" placeholder="New team name" value={name} onChange={(event) => setName(event.target.value)} />
+      <Btn variant="primary" aria-label="Create team" disabled={busy || !name.trim()} onClick={() => { const chosen = name.trim(); void act(async () => { await apiFetch("/api/account/teams", { method: "POST", body: JSON.stringify({ name: chosen }) }); setName(""); }); }}>Create</Btn>
     </div>
       {myInvites.length ? <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950"><p className="text-[11px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Your team invitations</p>{myInvites.map((inv) => (<div key={inv.id} className="mt-1 flex items-center justify-between gap-2"><span className="text-[12.5px]"><span className="font-semibold">{inv.teamName}</span> <span className="text-zinc-500">invites you as {inv.role}</span></span><span className="text-[12px] text-zinc-500">Acceptance temporarily unavailable</span></div>))}</div> : null}
       <div className="mt-5">
@@ -704,7 +704,7 @@ return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</
                   <span className="text-[12.5px] font-medium">{col.name}{col.description ? <span className="text-zinc-400"> — {col.description}</span> : null}</span>
                   <span className="flex gap-1">
                     <Btn disabled={busy} onClick={() => { void act(async () => { await apiFetch(`/api/account/teams/${team.id}/collections/${col.id}/copy`, { method: "POST" }); }); }}>Copy to mine</Btn>
-                    {team.role !== "member" ? <Btn variant="danger" className="py-1" disabled={busy} onClick={() => { if (busy) return; if (confirm(`Delete shared collection "${col.name}"?`)) void act(async () => { await apiFetch(`/api/account/teams/${team.id}/collections/${col.id}`, { method: "DELETE" }); }); }}><Trash2 size={13} /></Btn> : null}
+                    {team.role !== "member" ? <Btn variant="danger" className="py-1" disabled={busy} aria-label={`Delete shared collection ${col.name}`} onClick={() => { if (busy) return; if (confirm(`Delete shared collection "${col.name}"?`)) void act(async () => { await apiFetch(`/api/account/teams/${team.id}/collections/${col.id}`, { method: "DELETE" }); }); }}><Trash2 size={13} /></Btn> : null}
                   </span>
                 </div>
                 {(teamColItems[k2] ?? []).length === 0 ? <p className="mt-1 text-[12px] text-zinc-500">No items.</p> : (teamColItems[k2] ?? []).map((it) => (

@@ -133,8 +133,10 @@ try {
   const fetchedPaths: string[] = [];
   try {
     (platform.workflows as any).list = async () => [];
-    globalThis.fetch = (async (url: string | URL | Request) => {
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
       const path = String(url); fetchedPaths.push(path);
+      if (path === "/api/auth/csrf") return new Response(JSON.stringify({ token: "team-fixture-csrf" }), { status: 200 });
+      if (path === "/api/account/teams" && init?.method === "POST") return new Response(JSON.stringify({ error: "Team creation could not be confirmed. Team reference: fixture-id. Check your teams and contact support before retrying; an incomplete team may exist." }), { status: 503 });
       if ((path.endsWith("/members") && failMembers) || (path === "/api/account/teams/team-1/invitations" && failInvitations)) return new Response(JSON.stringify({ error: "unavailable" }), { status: 503 });
       const payload: Record<string, unknown> = path === "/api/account/teams" ? { teams: [{ id: "team-1", name: "Example team", role: manager ? "owner" : "member", memberCount: 1 }] }
         : path === "/api/account/teams/team-1/invitations" ? { invitations: [] }
@@ -167,6 +169,10 @@ try {
     assert.equal(owner.queryByRole("button", { name: "Accept" }), null);
     assert.equal(owner.queryByRole("button", { name: "Transfer" }), null);
     assert.equal(owner.queryByRole("button", { name: "Invite" }), null);
+    fireEvent.change(owner.getByLabelText("New team name"), { target: { value: "Fixture team" } });
+    fireEvent.click(owner.getByRole("button", { name: "Create team" }));
+    await owner.findByText(/Team creation could not be confirmed/);
+    assert.equal((owner.getByLabelText("New team name") as HTMLInputElement).value, "Fixture team");
     cleanup();
     let resolveTeams!: (response: Response) => void;
     globalThis.fetch = (async () => new Promise<Response>(resolve => { resolveTeams = resolve; })) as typeof fetch;
