@@ -214,7 +214,7 @@ export function WorkflowsPage({ onNav }: { onNav: (route: string) => void }) {
               {saved.map((workflow) => (
                 <div key={workflow.id} className="flex items-center gap-1">
                   <button type="button" onClick={() => choose(workflow)} className={cn("min-w-0 flex-1 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-semibold", selected.id === workflow.id ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300" : "hover:bg-zinc-100 dark:hover:bg-zinc-800")}>{workflow.name}</button>
-                  <button type="button" onClick={() => { void platform.workflows.remove(workflow.id); }} className="rounded-md p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950" aria-label={`Delete ${workflow.name}`}><Trash2 size={13} /></button>
+                  <button type="button" onClick={() => { if (window.confirm(`Delete workflow “${workflow.name}”?`)) void platform.workflows.remove(workflow.id).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Could not delete workflow.")); }} className="rounded-md p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950" aria-label={`Delete ${workflow.name}`}><Trash2 size={13} /></button>
                 </div>
               ))}
               {!saved.length && <p className="px-2 py-3 text-[12px] leading-relaxed text-zinc-500">Save a library workflow or build your own on the right.</p>}

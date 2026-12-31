@@ -114,7 +114,7 @@ export function ApiTestingPage({ onNav }: { onNav: (path: string) => void }) {
         <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">API request builder</h1>
         <button type="button" onClick={() => onNav("/tools")} className="ml-auto text-[13px] text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">← All tools</button>
       </div>
-      <p className="mt-2 max-w-3xl text-[14px] text-zinc-600 dark:text-zinc-400">Build, send and inspect HTTP requests. Saved requests and environment variables stay in this browser's localStorage.</p>
+      <p className="mt-2 max-w-3xl text-[14px] text-zinc-600 dark:text-zinc-400">Build, send and inspect HTTP requests. Saved requests and environment variables stay in this browser's localStorage. Saved requests can include tokens, passwords and headers; browser storage is not a secure vault. Avoid saving secrets on shared devices.</p>
       <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-[13px] text-amber-900 dark:border-amber-700/50 dark:bg-amber-950/40 dark:text-amber-200">
         <strong>Honest limits:</strong> requests are sent directly from your browser — not through a proxy. Target servers must allow CORS, mixed content is blocked, and private IP ranges may be refused by the browser. Timeouts after 20s.
       </div>

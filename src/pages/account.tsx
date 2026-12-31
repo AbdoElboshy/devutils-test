@@ -167,7 +167,7 @@ function PinnedToolsPanel({ pinned, onNav, onReload }: { pinned: PinnedTool[]; o
         ))}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
-        <Select value={toolId} onChange={(event) => setToolId(event.target.value)}>
+        <Select aria-label="Choose a tool to add" value={toolId} onChange={(event) => setToolId(event.target.value)}>
           <option value="">Choose a tool&hellip;</option>
           {Object.values(TOOL_MAP).map((tool) => <option key={tool.id} value={tool.id}>{tool.name}</option>)}
         </Select>
@@ -185,41 +185,53 @@ function CollectionsSection({ collections, onReload }: { collections: Collection
   const [openId, setOpenId] = useState<string | null>(null);
   const [items, setItems] = useState<CollectionItem[]>([]);
   const [toolId, setToolId] = useState("");
+  const [itemLoading, setItemLoading] = useState(false);
+  const [itemError, setItemError] = useState("");
+  const [itemReload, setItemReload] = useState(0);
+  const [messageIsError, setMessageIsError] = useState(false);
 
-useEffect(() => {
-    if (openId) { void platform.collections.items(openId).then(setItems).catch(() => setItems([])); }
-    else setItems([]);
-  }, [openId]);
+  useEffect(() => {
+    let active = true;
+    setItems([]);
+    setItemError("");
+    if (!openId) { setItemLoading(false); return () => { active = false; }; }
+    setItemLoading(true);
+    void platform.collections.items(openId)
+      .then(result => { if (active) setItems(result); })
+      .catch(error => { if (active) setItemError(error instanceof Error ? error.message : "Could not load collection items."); })
+      .finally(() => { if (active) setItemLoading(false); });
+    return () => { active = false; };
+  }, [openId, itemReload]);
 
 const create = async () => {
-    if (!name.trim()) { setMessage("Collection name is required."); return; }
-    try { await platform.collections.create({ name: name.trim(), description: description.trim() }); setName(""); setDescription(""); setMessage("Collection created."); await onReload(); }
-    catch (error) { setMessage(error instanceof Error ? error.message : "Could not create the collection."); }
+    if (!name.trim()) { setMessageIsError(true); setMessage("Collection name is required."); return; }
+    try { await platform.collections.create({ name: name.trim(), description: description.trim() }); setName(""); setDescription(""); setMessageIsError(false); setMessage("Collection created."); await onReload(); }
+    catch (error) { setMessageIsError(true); setMessage(error instanceof Error ? error.message : "Could not create the collection."); }
   };
   const remove = async (id: string) => {
     if (!window.confirm("Delete this collection and its items?")) return;
-    try { await platform.collections.remove(id); if (openId === id) setOpenId(null); setMessage("Collection deleted."); await onReload(); }
-    catch (error) { setMessage(error instanceof Error ? error.message : "Could not delete the collection."); }
+    try { await platform.collections.remove(id); if (openId === id) setOpenId(null); setMessageIsError(false); setMessage("Collection deleted."); await onReload(); }
+    catch (error) { setMessageIsError(true); setMessage(error instanceof Error ? error.message : "Could not delete the collection."); }
   };
   const addItem = async () => {
-    if (!openId || !toolId) { setMessage("Pick a tool to add."); return; }
-    try { await platform.collections.addItem(openId, "tool", toolId); setItems(await platform.collections.items(openId)); setMessage("Tool added."); }
-    catch (error) { setMessage(error instanceof Error ? error.message : "Could not add the tool."); }
+    if (!openId || !toolId) { setMessageIsError(true); setMessage("Pick a tool to add."); return; }
+    try { await platform.collections.addItem(openId, "tool", toolId); setItemReload(value => value + 1); setToolId(""); setMessageIsError(false); setMessage("Tool added."); }
+    catch (error) { setMessageIsError(true); setMessage(error instanceof Error ? error.message : "Could not add the tool."); }
   };
   const removeItem = async (targetId: string) => {
     if (!openId) return;
-    try { await platform.collections.removeItem(openId, targetId); setItems(await platform.collections.items(openId)); }
-    catch (error) { setMessage(error instanceof Error ? error.message : "Could not remove the item."); }
+    try { await platform.collections.removeItem(openId, targetId); setItemReload(value => value + 1); }
+    catch (error) { setMessageIsError(true); setMessage(error instanceof Error ? error.message : "Could not remove the item."); }
   };
 
 return <div className="space-y-4">
     <Panel className="p-5"><h2 className="text-[14px] font-extrabold">New collection</h2>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        <TextInput value={name} onChange={(event) => setName(event.target.value)} placeholder="Collection name (required, unique)" />
-        <TextInput value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Description (optional)" />
+        <Field label="Collection name"><TextInput value={name} onChange={(event) => setName(event.target.value)} placeholder="Required, unique" /></Field>
+        <Field label="Description (optional)"><TextInput value={description} onChange={(event) => setDescription(event.target.value)} /></Field>
       </div>
       <Btn className="mt-2" onClick={() => { void create(); }}>Create collection</Btn>
-      {message && <p className="mt-3 text-[12.5px] text-emerald-600">{message}</p>}
+      {message && <p role={messageIsError ? "alert" : "status"} className={cn("mt-3 text-[12.5px]", messageIsError ? "text-red-700 dark:text-red-300" : "text-emerald-700 dark:text-emerald-300")}>{message}</p>}
     </Panel>
     {collections.length === 0 && <Panel className="p-6 text-center text-[13px] text-zinc-500">No collections yet. Group your favorite tools into named collections above.</Panel>}
     {collections.map((collection) => (
@@ -238,7 +250,9 @@ return <div className="space-y-4">
         {openId === collection.id && (
           <div className="mt-3 border-t border-zinc-200 pt-3 dark:border-zinc-800">
             <div className="space-y-1">
-              {items.length === 0 && <p className="text-[12.5px] text-zinc-500">No items yet.</p>}
+              {itemLoading && <p role="status" className="text-[12.5px] text-zinc-500">Loading items…</p>}
+              {itemError && <div role="alert" className="text-[12.5px] text-red-700 dark:text-red-300"><p>Could not load items: {itemError}</p><button type="button" className="mt-1 underline" onClick={() => setItemReload(value => value + 1)}>Retry</button></div>}
+              {!itemLoading && !itemError && items.length === 0 && <p className="text-[12.5px] text-zinc-500">No items yet.</p>}
               {items.map((item) => {
                 const tool = TOOL_MAP[item.targetId];
                 return <div key={item.targetId} className="flex items-center justify-between gap-2 text-[13px]">
@@ -248,7 +262,7 @@ return <div className="space-y-4">
               })}
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Select value={toolId} onChange={(event) => setToolId(event.target.value)}>
+              <Select aria-label="Choose a tool to add" value={toolId} onChange={(event) => setToolId(event.target.value)}>
                 <option value="">Add a tool&hellip;</option>
                 {Object.values(TOOL_MAP).map((tool) => <option key={tool.id} value={tool.id}>{tool.name}</option>)}
               </Select>

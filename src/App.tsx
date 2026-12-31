@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Search, ArrowRight, Star, Clock, ShieldCheck, Zap, Heart, Code2, Container,
+  Search, Star, Code2, Container,
   TerminalSquare, Network, Lock, Binary, Database, Type, CalendarClock, Sparkles,
   ChevronRight, Braces, FileJson, Regex, FileCode, GitCompare, Dices, Ship, Boxes,
   KeyRound, GitBranch, Workflow, FileKey, CalendarClock as CronIcon, Hash, SquareTerminal,
@@ -9,7 +9,7 @@ import {
   Earth, CalendarDays, Siren, LayoutGrid, Activity, BarChart3, Cloud, Pin, Palette, FileText,
 } from "lucide-react";
 import { Header, Footer, CommandPalette } from "./components/chrome";
-import { useEntityFavorite, useFavorites, usePinned, useRecents, Panel } from "./components/ui";
+import { useEntityFavorite, useFavorites, usePinned } from "./components/ui";
 import { TOOLS, CATEGORIES, TOOL_MAP, ROUTE_MAP, getCategory, getToolsByCategory, getRelated, getRegistryVersion, loadRegistryOverlays, subscribeRegistry, type Tool } from "./lib/registry";
 import { AdminPage } from "./pages/admin";
 import { cn } from "./utils/cn";
@@ -25,9 +25,7 @@ import { PhpSerializeTool, HtmlToJsxTool, ColorConvertTool, MarkdownTool, UlidTo
 import { LogsTool } from "./tools/tool-logs";
 import { WorkflowsPage } from "./pages/workflows";
 import { ApiTestingPage } from "./pages/api-testing";
-import { WORKFLOW_TEMPLATES } from "./data/workflows";
 import { ApiSchemaTool } from "./tools/tool-api-schema";
-import { isFeatureEnabled } from "./platform/features";
 import { CloudTool, InfrastructureTool } from "./tools/tool-observability";
 import { GrafanaStandaloneTool, LoggingStandaloneTool, LokiStandaloneTool, MonitoringStandaloneTool, PrometheusStandaloneTool, ZabbixStandaloneTool } from "./tools/tool-devops-standalone";
 import { CloudStandaloneTool } from "./tools/tool-cloud";
@@ -224,13 +222,11 @@ export default function App() {
 
 /* ================= router ================= */
 
-const subscribeTheme = (cb: () => void) => { window.addEventListener("du:site-theme-change", cb); return () => window.removeEventListener("du:site-theme-change", cb); };
 function RouteView({ route, onNav, onSearch }: { route: string; onNav: (p: string) => void; onSearch: () => void }) {
-  const theme = useSyncExternalStore(subscribeTheme, () => document.documentElement.dataset.siteTheme ?? "original", () => "original");
   const c = classifyRoute(route);
   switch (c.kind) {
     case "tool": return <ToolView id={c.id} />;
-    case "home": return theme === "aurora" ? <AuroraHome onNav={onNav} onSearch={onSearch} /> : <Home onNav={onNav} onSearch={onSearch} />;
+    case "home": return <AuroraHome onNav={onNav} onSearch={onSearch} />;
     case "tools": return <AllTools onNav={onNav} />;
     case "workflows": return <WorkflowsPage onNav={onNav} />;
     case "api_testing": return <ApiTestingPage onNav={onNav} />;
@@ -344,192 +340,6 @@ export function ToolCard({ tool, onNav }: { tool: Tool; onNav: (p: string) => vo
 
 /* ================= home ================= */
 
-function Home({ onNav, onSearch }: { onNav: (p: string) => void; onSearch: () => void }) {
-  const { favs } = useFavorites();
-  const { recents } = useRecents();
-  const { pinned } = usePinned();
-  const popular = useMemo(() => TOOLS.filter((t) => t.featured), []);
-  const recentTools = recents.map((id) => TOOL_MAP[id]).filter(Boolean).slice(0, 4);
-  const favTools = favs.map((id) => TOOL_MAP[id]).filter(Boolean).slice(0, 4);
-  const pinnedTools = pinned.map((id) => TOOL_MAP[id]).filter(Boolean).slice(0, 6);
-
-  return (
-    <div>
-      {/* hero */}
-      <section className="relative overflow-hidden border-b border-zinc-200 dark:border-zinc-800">
-        <div className="hero-grid pointer-events-none absolute inset-0 text-zinc-900 dark:text-zinc-100" />
-        <div className="relative mx-auto w-full max-w-6xl px-4 pb-12 pt-14 text-center sm:px-6 sm:pt-20">
-          <p className="fade-up mx-auto inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1 text-[12px] font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
-            <Zap size={12} className="text-emerald-500" /> {TOOLS.length} tools · local-first · no account needed
-          </p>
-          <h1 className="fade-up mx-auto mt-4 max-w-2xl text-4xl font-extrabold tracking-tight sm:text-5xl" style={{ animationDelay: "60ms" }}>
-            DevUtils
-          </h1>
-          <p className="fade-up mx-auto mt-3 max-w-xl text-[16px] leading-relaxed text-zinc-600 dark:text-zinc-400" style={{ animationDelay: "120ms" }}>
-            Tiny technical problems.<br className="sm:hidden" /> <span className="font-semibold text-zinc-900 dark:text-zinc-100">Solved instantly.</span>
-          </p>
-          <div className="fade-up mx-auto mt-6 max-w-xl" style={{ animationDelay: "180ms" }}>
-            <button type="button" onClick={onSearch}
-              className="flex w-full items-center gap-3 rounded-2xl border border-zinc-300 bg-white px-4 py-3.5 text-left shadow-[0_2px_12px_rgba(0,0,0,0.06)] transition hover:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-emerald-500">
-              <Search size={18} className="shrink-0 text-zinc-400" />
-              <span className="flex-1 truncate text-[14.5px] text-zinc-400">What do you need to do? Try “755”, “format json”…</span>
-              <kbd className="kbd hidden sm:block">⌘K</kbd>
-            </button>
-            <div className="mt-3 flex flex-wrap justify-center gap-1.5">
-              {["format json", "755", "192.168.1.0/24", "every 15 minutes", "curl to python", "decode jwt"].map((s) => (
-                <button key={s} type="button" onClick={onSearch}
-                  className="rounded-full border border-zinc-200 bg-white px-2.5 py-1 font-mono text-[11.5px] text-zinc-500 transition hover:border-emerald-500 hover:text-emerald-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
-        {(recentTools.length > 0 || favTools.length > 0 || pinnedTools.length > 0) && (
-          <section className="pt-8">
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {pinnedTools.length > 0 && (
-                <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-emerald-500/50 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-emerald-600/50">
-                  <div className="flex items-center gap-2.5">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600/10 text-emerald-600 dark:text-emerald-400"><Pin size={15} /></span>
-                    <div>
-                      <p className="text-[13.5px] font-bold">Pinned</p>
-                      <p className="text-[11px] text-zinc-400">{pinnedTools.length} {pinnedTools.length === 1 ? "tool" : "tools"} · quick access</p>
-                    </div>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {pinnedTools.map((t) => <ToolChip key={t.id} tool={t} onNav={onNav} />)}
-                  </div>
-                </div>
-              )}
-              {recentTools.length > 0 && (
-                <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-sky-500/50 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-sky-600/50">
-                  <div className="flex items-center gap-2.5">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400"><Clock size={15} /></span>
-                    <div>
-                      <p className="text-[13.5px] font-bold">Recent</p>
-                      <p className="text-[11px] text-zinc-400">{recentTools.length} {recentTools.length === 1 ? "tool" : "tools"} · pick up where you left off</p>
-                    </div>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {recentTools.map((t) => <ToolChip key={t.id} tool={t} onNav={onNav} />)}
-                  </div>
-                </div>
-              )}
-              {favTools.length > 0 && (
-                <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-amber-500/50 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-amber-600/50">
-                  <div className="flex items-center gap-2.5">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-500 dark:text-amber-400"><Star size={15} /></span>
-                    <div>
-                      <p className="text-[13.5px] font-bold">Favorites</p>
-                      <p className="text-[11px] text-zinc-400">{favTools.length} {favTools.length === 1 ? "tool" : "tools"} · starred by you</p>
-                    </div>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {favTools.map((t) => <ToolChip key={t.id} tool={t} onNav={onNav} />)}
-                  </div>
-                </div>
-              )}
-            </div>
-          </section>
-        )}
-
-        {/* popular */}
-        <section className="pt-10">
-          <div className="flex items-end justify-between">
-            <div>
-              <h2 className="text-xl font-extrabold tracking-tight">Popular tools</h2>
-              <p className="mt-1 text-[13.5px] text-zinc-500">The ones developers reach for daily.</p>
-            </div>
-            <button type="button" onClick={() => onNav("/tools")} className="hidden items-center gap-1 text-[13px] font-semibold text-emerald-700 sm:inline-flex dark:text-emerald-300">
-              All {TOOLS.length} tools <ArrowRight size={14} />
-            </button>
-          </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {popular.map((t) => <ToolCard key={t.id} tool={t} onNav={onNav} />)}
-          </div>
-        </section>
-
-        {/* workflows */}
-        {isFeatureEnabled("workflows") && <section className="pt-10">
-          <div className="flex items-end justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-extrabold tracking-tight">Developer workflows</h2>
-              <p className="mt-1 text-[13.5px] text-zinc-500">Complete a sequence, not just a single operation. Inputs still stay local.</p>
-            </div>
-            <button type="button" onClick={() => onNav("/workflows")} className="hidden items-center gap-1 text-[13px] font-semibold text-emerald-700 sm:inline-flex dark:text-emerald-300">Explore workflows <ArrowRight size={14} /></button>
-          </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {WORKFLOW_TEMPLATES.map((workflow) => (
-              <button key={workflow.id} type="button" onClick={() => onNav("/workflows")} className="group rounded-xl border border-zinc-200 bg-white p-4 text-left transition hover:border-emerald-500/60 dark:border-zinc-800 dark:bg-zinc-950">
-                <Workflow size={17} className="text-emerald-600 dark:text-emerald-400" />
-                <p className="mt-2 text-[13.5px] font-bold group-hover:text-emerald-700 dark:group-hover:text-emerald-300">{workflow.name}</p>
-                <div className="mt-2 flex flex-wrap items-center gap-1 font-mono text-[10.5px] text-zinc-400">
-                  {workflow.steps.map((step, index) => <span key={step.id} className="contents"><span>{step.label}</span>{index < workflow.steps.length - 1 && <span>→</span>}</span>)}
-                </div>
-              </button>
-            ))}
-          </div>
-        </section>}
-
-        {/* categories */}
-        <section className="pt-10">
-          <h2 className="text-xl font-extrabold tracking-tight">Categories</h2>
-          <p className="mt-1 text-[13.5px] text-zinc-500">{CATEGORIES.length} curated categories. Tools stay focused and easy to discover.</p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {CATEGORIES.map((c) => {
-              const Icon = CAT_ICONS[c.id] ?? LayoutGrid;
-              const tools = getToolsByCategory(c.id);
-              return (
-                <button key={c.id} type="button" onClick={() => onNav(`/categories/${c.slug}`)}
-                  className="group rounded-xl border border-zinc-200 bg-white p-4 text-left transition hover:border-emerald-500/60 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-emerald-600/60">
-                  <div className="flex items-center gap-2.5">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600/10 text-emerald-700 dark:text-emerald-300"><Icon size={16} /></span>
-                    <span className="text-[14.5px] font-bold">{c.name}</span>
-                    <ChevronRight size={15} className="ml-auto text-zinc-300 transition group-hover:translate-x-0.5 group-hover:text-emerald-500" />
-                  </div>
-                  <p className="mt-2 text-[12.5px] leading-relaxed text-zinc-500 dark:text-zinc-400">{c.description}</p>
-                  <p className="mt-2 font-mono text-[11px] text-zinc-400">{tools.map((t) => t.name.replace(" Toolkit", "")).slice(0, 5).join(" · ")}</p>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* why */}
-        <section className="py-12">
-          <h2 className="text-xl font-extrabold tracking-tight">Why DevUtils?</h2>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              { icon: Zap, h: "Fast", p: "Most tools run instantly in your browser. No queues, no sign-in walls." },
-              { icon: ShieldCheck, h: "Private", p: "Sensitive input stays local whenever possible — labeled on every tool." },
-              { icon: Heart, h: "Simple", p: "No account required. Paste, process, copy, leave." },
-              { icon: Code2, h: "Developer-first", p: "Built around real workflows — tools link to each other, like your brain does." },
-            ].map((f) => (
-              <Panel key={f.h} className="p-4">
-                <f.icon size={18} className="text-emerald-600 dark:text-emerald-400" />
-                <p className="mt-2 text-[14px] font-bold">{f.h}</p>
-                <p className="mt-1 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">{f.p}</p>
-              </Panel>
-            ))}
-          </div>
-          <div className="mt-6 flex flex-wrap gap-2">
-            <button type="button" onClick={() => onNav("/tools")} className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-5 py-2.5 text-[14px] font-semibold text-white dark:bg-emerald-600">
-              Browse all tools <ArrowRight size={15} />
-            </button>
-            <button type="button" onClick={onSearch} className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 px-5 py-2.5 text-[14px] font-semibold dark:border-zinc-700">
-              <Search size={15} /> Search with ⌘K
-            </button>
-          </div>
-        </section>
-      </div>
-    </div>
-  );
-}
-
 function Chip({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className="rounded-full border border-zinc-200 bg-white px-3 py-1 text-[12.5px] font-medium text-zinc-600 transition hover:border-emerald-500 hover:text-emerald-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
@@ -537,21 +347,6 @@ function Chip({ label, onClick }: { label: string; onClick: () => void }) {
     </button>
   );
 }
-
-function ToolChip({ tool, onNav }: { tool: Tool; onNav: (p: string) => void }) {
-  const Icon = TOOL_ICONS[tool.id] ?? Braces;
-  return (
-    <button type="button" onClick={() => onNav(tool.route)}
-      className="group inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white py-1 pl-1 pr-2.5 text-[12.5px] font-medium text-zinc-600 transition hover:-translate-y-0.5 hover:border-emerald-500 hover:text-emerald-700 hover:shadow-[0_2px_8px_rgba(16,185,129,0.15)] active:translate-y-0 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-emerald-600/60 dark:hover:text-emerald-300">
-      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 transition group-hover:bg-emerald-600/15 group-hover:text-emerald-600 dark:bg-zinc-800 dark:text-zinc-400 dark:group-hover:bg-emerald-600/20 dark:group-hover:text-emerald-400">
-        <Icon size={11} />
-      </span>
-      <span className="max-w-[140px] truncate">{tool.name}</span>
-    </button>
-  );
-}
-
-/* ================= tools index ================= */
 
 function AllTools({ onNav }: { onNav: (p: string) => void }) {
   const [q, setQ] = useState("");

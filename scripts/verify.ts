@@ -505,7 +505,7 @@ eq("AWS search", searchTools("aws arn", 20).some((hit) => hit.tool.id === "aws-a
   const chromeSrc = readFileSync("src/components/chrome.tsx", "utf8");
   const uiSrc = readFileSync("src/components/ui.tsx", "utf8");
   eq("a11y: palette combobox + active descendant", chromeSrc.includes('role="combobox"') && chromeSrc.includes("aria-activedescendant"), true);
-  eq("a11y: account menu declares popup menu", chromeSrc.includes('aria-haspopup="menu"'), true);
+  eq("a11y: account disclosure exposes expanded state and controls", chromeSrc.includes("aria-expanded={accountMenu}") && chromeSrc.includes('aria-controls="account-menu"'), true);
   eq("a11y: palette dialog semantics", chromeSrc.includes('role="dialog"') && chromeSrc.includes('aria-modal="true"'), true);
   eq("a11y: shared switch/tablist/aria-pressed", uiSrc.includes('role="switch"') && uiSrc.includes('role="tablist"') && uiSrc.includes("aria-pressed"), true);
   eq("a11y: tabs roving tabIndex", uiSrc.includes("tabIndex={active === t.id ? 0 : -1}"), true);
