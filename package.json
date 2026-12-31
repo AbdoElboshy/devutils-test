@@ -31,7 +31,8 @@
     "test:team-unavailable": "node scripts/test-team-changes-unavailable.mjs",
     "test:team-member-add": "node scripts/test-team-member-add.mjs",
     "test:team-invitations": "node scripts/test-team-invitations-list.mjs",
-    "test:team-create": "node scripts/test-team-create.mjs"
+    "test:team-create": "node scripts/test-team-create.mjs",
+    "test:profile-scope": "tsx scripts/test-profile-scope.tsx"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",

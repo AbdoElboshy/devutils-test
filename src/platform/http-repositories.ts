@@ -8,7 +8,7 @@ const favorite = (row: Record<string, unknown>): Favorite => ({ id: String(row.i
 
 export class HttpProfileRepository implements ProfileRepository {
   async get(): Promise<Profile | null> { const row = await apiFetch<Record<string, unknown> | null>("/api/account/profile"); return row ? { userId: String(row.user_id), displayName: String(row.display_name ?? ""), avatarUrl: String(row.avatar_url ?? ""), timezone: String(row.timezone ?? "UTC"), locale: String(row.locale ?? "en"), theme: row.theme as Profile["theme"], preferences: row.preferences as Profile["preferences"] ?? {} } : null; }
-  async save(profile: Profile): Promise<Profile> { await apiFetch("/api/account/profile", { method: "PUT", body: JSON.stringify(profile) }); return profile; }
+  async save(profile: Profile, beforeSend?: () => void): Promise<Profile> { await apiFetch("/api/account/profile", { method: "PUT", body: JSON.stringify(profile) }, beforeSend); beforeSend?.(); return profile; }
 }
 export class HttpFavoritesRepository implements FavoritesRepository {
   channel = new Channel<Favorite>();

@@ -1,5 +1,13 @@
 # Update Manifest — corrected release candidate
 
+## Profile account-switch protection — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `src/platform/contracts.ts`, `src/platform/http-repositories.ts`, `src/platform/auth.ts`, `src/pages/account.tsx`, `UPDATE_MANIFEST.md`. Added: `scripts/test-profile-scope.tsx`. No schema or dependency changes.
+- Profile saves and avatar uploads now guard against observed session changes before dispatch, after CSRF initialization/retry, and between profile, metadata and email requests. Save/upload actions cannot run concurrently, the profile form is keyed by account, and uncertain or partially completed updates are disclosed. A changed observed session disables further actions in that form.
+- An already-dispatched write can still complete; an unobserved cross-tab cookie change can escape this client-side guard. Server-side authorization, real multi-account and cross-tab tests remain essential. Updating profile, metadata and email remains non-atomic, and refreshing the page does not roll anything back. No production changes.
+- Mocked UI/HTTP tests cover a switch while waiting for CSRF, switches during profile or avatar requests, suppression of subsequent writes, and a partial metadata failure. Synthetic Chromium smoke passed 72 route/viewport/theme combinations with limited axe checks on four routes; it does not cover this profile journey. These are not live provider or real browser concurrency tests.
+
+
 ## Team creation uncertainty and button labels — 2026-12-02
 
 - Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/pages/account.tsx`, `src/components/ui.tsx`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`. Added: `server/team-create.mjs`, `scripts/test-team-create.mjs`. No schema or dependency changes; deploy server and client together.

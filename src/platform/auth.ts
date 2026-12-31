@@ -76,8 +76,8 @@ export class HttpAuthProvider implements AuthProvider {
   async signOut(scope: "local" | "global" | "others" = "local"): Promise<void> { await apiFetch("/api/auth/logout", { method: "POST", body: JSON.stringify({ scope }) }); if (scope !== "others") this.emit(null); this.changed(); }
   async requestPasswordReset(email: string, _redirectTo: string): Promise<void> { await apiFetch("/api/auth/forgot", { method: "POST", body: JSON.stringify({ email }) }); }
   async updatePassword(password: string): Promise<{ allSessionsRevoked: boolean }> { const result = await apiFetch<{ allSessionsRevoked?: boolean }>("/api/auth/password", { method: "POST", body: JSON.stringify({ password }) }); this.emit(null); this.changed(); return { allSessionsRevoked: result.allSessionsRevoked === true }; }
-  async updateEmail(email: string): Promise<void> { await apiFetch("/api/auth/email", { method: "POST", body: JSON.stringify({ email }) }); }
-  async updateProfileMetadata(input: { displayName: string; avatarUrl?: string }): Promise<void> { await apiFetch("/api/auth/metadata", { method: "POST", body: JSON.stringify(input) }); void this.refreshListeners(false); this.changed(); }
+  async updateEmail(email: string, beforeSend?: () => void): Promise<void> { await apiFetch("/api/auth/email", { method: "POST", body: JSON.stringify({ email }) }, beforeSend); beforeSend?.(); }
+  async updateProfileMetadata(input: { displayName: string; avatarUrl?: string }, beforeSend?: () => void): Promise<void> { await apiFetch("/api/auth/metadata", { method: "POST", body: JSON.stringify(input) }, beforeSend); beforeSend?.(); void this.refreshListeners(false); this.changed(); }
   async resendVerification(email: string, _redirectTo: string): Promise<void> { await apiFetch("/api/auth/resend", { method: "POST", body: JSON.stringify({ email }) }); }
   async deleteAccount(): Promise<void> { await apiFetch("/api/account", { method: "DELETE" }); this.emit(null); this.changed(); }
   subscribe(listener: (user: User | null) => void): Unsubscribe {
