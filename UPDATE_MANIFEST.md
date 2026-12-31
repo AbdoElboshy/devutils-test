@@ -218,3 +218,16 @@ provider-side and database state are not backed up or restored by that revert.
   requires Node 22.22.2 or newer in the Node 22 line.
 - `package.json`/lock: update `ws` to 8.23.4 after a new production advisory was
   reported. Review and test this dependency update along with the UI changes.
+
+## UI/UX third slice
+
+- `src/pages/account.tsx`: independently retain successful results when other
+  account requests fail, gate affected sections with a retry instead of showing
+  false empty data, and prevent stale responses crossing account changes. Account
+  navigation now marks the current page. Requests still settle as a group; this
+  does not address a request that never completes.
+- Collections: filter tools by name and open known saved tools directly; retain
+  explicit empty/error/loading states and do not change collection ownership.
+- `scripts/test-ui-interactions.tsx`: cover isolated account failure, retry and
+  empty-search behavior with mocked data. Live accounts and browser layout still
+  require staging and real-user verification.

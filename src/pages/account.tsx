@@ -22,6 +22,14 @@ const sections: { id: AccountSection; label: string; icon: typeof Gauge }[] = [
   { id: "security", label: "Security", icon: AlertTriangle }, { id: "collections", label: "Collections", icon: FolderOpen }, { id: "teams", label: "Teams", icon: Users }, { id: "settings", label: "Settings", icon: Settings },
 ];
 
+type AccountResource = "favorites" | "workflows" | "presets" | "recent" | "profile" | "usage" | "audit" | "keys" | "pinned" | "collections";
+const sectionResources: Record<AccountSection, AccountResource[]> = {
+  dashboard: ["favorites", "workflows", "presets", "recent", "profile", "usage", "audit", "pinned"],
+  profile: ["profile"], favorites: ["favorites"], workflows: ["workflows"], presets: ["presets"],
+  "api-keys": ["keys"], usage: ["usage"], collections: ["collections"],
+  settings: ["profile"], security: ["profile"], billing: [], teams: [],
+};
+
 const emptyUsage = (): UsageSummary => ({ toolRuns: 0, workflowRuns: 0, apiRequests: 0, integrationCalls: 0, periodStart: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString() });
 
 export function AccountPage({ section, onNav }: { section: AccountSection; onNav: (route: string) => void }) {
@@ -37,33 +45,44 @@ export function AccountPage({ section, onNav }: { section: AccountSection; onNav
   const [pinned, setPinned] = useState<PinnedTool[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [loadingData, setLoadingData] = useState(true);
-  const [error, setError] = useState("");
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const [failedResources, setFailedResources] = useState<AccountResource[]>([]);
+  const loadGeneration = useRef(0);
 
   const load = useCallback(async () => {
     const user = auth.user;
     if (!user) return;
-    setLoadingData(true); setError("");
-    try {
-      const [favoriteData, workflowData, presetData, recentData, profileData, usageData, auditData, keyData, pinnedData, collectionsData] = await Promise.all([
-        platform.favorites.list(), platform.workflows.list(), platform.presets.list(), platform.recentTools.list(),
-        platform.profile?.get() ?? null,
-        platform.usage?.summary() ?? emptyUsage(),
-        platform.audit?.list() ?? [],
-        platform.apiKeys?.list() ?? [],
-        platform.pinned.list(), platform.collections.list(),
-      ]);
-      setFavorites(favoriteData); setWorkflows(workflowData); setPresets(presetData); setRecent(recentData.map((item) => item.toolId));
-      setProfile(profileData ?? { userId: user.id, displayName: user.displayName ?? "", avatarUrl: user.avatarUrl ?? "", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, locale: navigator.language, theme: "system", preferences: {} });
-      setUsage(usageData); setAudit(auditData); setKeys(keyData); setPinned(pinnedData); setCollections(collectionsData);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load account data."); }
-    finally { setLoadingData(false); }
-  // Depend on the stable identity, not the user object instance. Auth refreshes
-  // may produce a new object for the same account and must not retrigger every
-  // account request.
+    const generation = ++loadGeneration.current;
+    setLoadingData(true);
+    const results = await Promise.allSettled([
+      platform.favorites.list(), platform.workflows.list(), platform.presets.list(), platform.recentTools.list(),
+      platform.profile?.get() ?? Promise.resolve(null),
+      platform.usage?.summary() ?? Promise.resolve(emptyUsage()),
+      platform.audit?.list() ?? Promise.resolve([]),
+      platform.apiKeys?.list() ?? Promise.resolve([]),
+      platform.pinned.list(), platform.collections.list(),
+    ] as const);
+    if (loadGeneration.current !== generation) return;
+    const [favoriteData, workflowData, presetData, recentData, profileData, usageData, auditData, keyData, pinnedData, collectionsData] = results;
+    if (favoriteData.status === "fulfilled") setFavorites(favoriteData.value);
+    if (workflowData.status === "fulfilled") setWorkflows(workflowData.value);
+    if (presetData.status === "fulfilled") setPresets(presetData.value);
+    if (recentData.status === "fulfilled") setRecent(recentData.value.map(item => item.toolId));
+    if (profileData.status === "fulfilled") setProfile(profileData.value ?? { userId: user.id, displayName: user.displayName ?? "", avatarUrl: user.avatarUrl ?? "", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, locale: navigator.language, theme: "system", preferences: {} });
+    if (usageData.status === "fulfilled") setUsage(usageData.value);
+    if (auditData.status === "fulfilled") setAudit(auditData.value);
+    if (keyData.status === "fulfilled") setKeys(keyData.value);
+    if (pinnedData.status === "fulfilled") setPinned(pinnedData.value);
+    if (collectionsData.status === "fulfilled") setCollections(collectionsData.value);
+    const resourceNames: AccountResource[] = ["favorites", "workflows", "presets", "recent", "profile", "usage", "audit", "keys", "pinned", "collections"];
+    setFailedResources(resourceNames.filter((_, index) => results[index].status === "rejected"));
+    setLoadedFor(user.id);
+    setLoadingData(false);
+  // Depend on stable identity, not the user object instance.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auth.user?.id]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); return () => { loadGeneration.current++; }; }, [load]);
 
   const refreshKeys = useCallback(async () => {
     const user = auth.user;
@@ -75,6 +94,7 @@ export function AccountPage({ section, onNav }: { section: AccountSection; onNav
 if (!auth.enabled) return <AccountUnavailable onNav={onNav} />;
   if (auth.loading) return <div className="mx-auto max-w-6xl px-4 py-20 text-center text-sm text-zinc-500">Checking your session…</div>;
   if (!auth.user) return <ProtectedAccountEmpty onNav={onNav} />;
+  const unavailable = sectionResources[section].filter(resource => failedResources.includes(resource));
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pb-20 pt-7 sm:px-6">
@@ -84,19 +104,23 @@ if (!auth.enabled) return <AccountUnavailable onNav={onNav} />;
       </div>
       <div className="mt-5 grid gap-5 lg:grid-cols-[190px_1fr]">
         <nav className="flex gap-1 overflow-x-auto pb-1 lg:block lg:space-y-1" aria-label="Account navigation">
-          {sections.map((item) => <button key={item.id} type="button" onClick={() => onNav(item.id === "dashboard" ? "/account" : `/account/${item.id}`)} className={cn("flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium transition lg:w-full", section === item.id ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900")}><item.icon size={14} />{item.label}</button>)}
+          {sections.map((item) => <button key={item.id} type="button" aria-current={section === item.id ? "page" : undefined} onClick={() => onNav(item.id === "dashboard" ? "/account" : `/account/${item.id}`)} className={cn("flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium transition lg:w-full", section === item.id ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900")}><item.icon size={14} />{item.label}</button>)}
         </nav>
         <div className="min-w-0">
-          {error && <div className="mb-3"><ErrorCallout title="Account data unavailable" message={error} hint="Your public tools and local inputs are unaffected." /></div>}
           {!auth.user.emailVerified && <UnverifiedBanner email={auth.user.email ?? ""} />}
-          {loadingData ? <Panel className="p-6 text-sm text-zinc-500">Loading account data…</Panel> : (
+          {loadingData || loadedFor !== auth.user.id ? <Panel className="p-6 text-sm text-zinc-500">Loading account data…</Panel> : unavailable.length > 0 ? (
+            <Panel className="space-y-3 p-5" >
+              <ErrorCallout title="This section is temporarily unavailable" message={`Could not load: ${unavailable.join(", ")}.`} hint="Your data has not been deleted. Other account sections may still work." />
+              <Btn onClick={() => { void load(); }}>Retry</Btn>
+            </Panel>
+          ) : (
             <>
               {section === "dashboard" && <><DashboardSection name={profile?.displayName || auth.user.displayName || auth.user.email || "developer"} favorites={favorites} workflows={workflows} presets={presets} recent={recent} pinned={pinned} usage={usage} user={auth.user} audit={audit} onNav={onNav} onReload={load} /><DashboardCharts favorites={favorites} usage={usage} onNav={onNav} /></>}
               {section === "profile" && profile && <ProfileSection value={profile} email={auth.user.email ?? ""} emailVerified={auth.user.emailVerified} onSaved={load} />}
               {section === "favorites" && <FavoritesSection favorites={favorites} onNav={onNav} onChanged={load} />}
               {section === "workflows" && <WorkflowsSection workflows={workflows} onNav={onNav} onChanged={load} />}
               {section === "presets" && <PresetsSection presets={presets} onChanged={load} />}
-              {section === "collections" && <CollectionsSection collections={collections} onReload={load} />}
+              {section === "collections" && <CollectionsSection collections={collections} onReload={load} onNav={onNav} />}
               {section === "api-keys" && <ApiKeysSection userId={auth.user.id} keys={keys} onChanged={refreshKeys} />}
               {section === "usage" && <UsageSection usage={usage} user={auth.user} />}
               {section === "billing" && <BillingSection />}
@@ -178,13 +202,15 @@ function PinnedToolsPanel({ pinned, onNav, onReload }: { pinned: PinnedTool[]; o
   );
 }
 
-export function CollectionsSection({ collections, onReload }: { collections: Collection[]; onReload: () => Promise<void> }) {
+export function CollectionsSection({ collections, onReload, onNav }: { collections: Collection[]; onReload: () => Promise<void>; onNav: (route: string) => void }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [message, setMessage] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [items, setItems] = useState<CollectionItem[]>([]);
   const [toolId, setToolId] = useState("");
+  const [toolSearch, setToolSearch] = useState("");
+  const matchingTools = Object.values(TOOL_MAP).filter(tool => tool.name.toLowerCase().includes(toolSearch.trim().toLowerCase()));
   const [itemLoading, setItemLoading] = useState(false);
   const [itemError, setItemError] = useState("");
   const [itemReload, setItemReload] = useState(0);
@@ -256,16 +282,21 @@ return <div className="space-y-4">
               {items.map((item) => {
                 const tool = TOOL_MAP[item.targetId];
                 return <div key={item.targetId} className="flex items-center justify-between gap-2 text-[13px]">
-                  <span className="font-medium">{tool ? tool.name : item.targetId}<span className="ml-2 rounded bg-zinc-100 px-1.5 py-0.5 text-[10.5px] uppercase text-zinc-400 dark:bg-zinc-800">{item.kind}</span></span>
+                  <span className="min-w-0 break-words font-medium">{tool && item.kind === "tool" ? <button type="button" className="text-left hover:underline" onClick={() => onNav(tool.route)}>{tool.name}</button> : item.targetId}<span className="ml-2 rounded bg-zinc-100 px-1.5 py-0.5 text-[10.5px] uppercase text-zinc-400 dark:bg-zinc-800">{item.kind}</span></span>
                   <button type="button" onClick={() => { void removeItem(item.targetId); }} className="text-zinc-400 hover:text-red-600">Remove</button>
                 </div>;
               })}
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Select aria-label="Choose a tool to add" value={toolId} onChange={(event) => setToolId(event.target.value)}>
-                <option value="">Add a tool&hellip;</option>
-                {Object.values(TOOL_MAP).map((tool) => <option key={tool.id} value={tool.id}>{tool.name}</option>)}
-              </Select>
+              <Field label="Find a tool" className="w-full">
+                <TextInput value={toolSearch} onChange={(event) => { setToolSearch(event.target.value); setToolId(""); }} placeholder="Search tools by name" />
+              </Field>
+              <Field label="Choose a tool" className="w-full">
+                <Select value={toolId} onChange={(event) => setToolId(event.target.value)}>
+                  <option value="">{matchingTools.length ? "Select a tool…" : "No matching tools"}</option>
+                  {matchingTools.map((tool) => <option key={tool.id} value={tool.id}>{tool.name}</option>)}
+                </Select>
+              </Field>
               <Btn onClick={() => { void addItem(); }} disabled={!toolId}>Add to collection</Btn>
             </div>
           </div>

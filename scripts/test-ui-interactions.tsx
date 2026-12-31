@@ -23,7 +23,7 @@ const { setThemePreference } = await import("../src/components/ui");
 
 const subscribe = platform.auth.subscribe;
 (platform.auth as any).subscribe = (callback: (user: unknown) => void) => {
-  callback({ id: "test-user", displayName: "Test User", email: "test@example.invalid" });
+  callback({ id: "test-user", displayName: "Test User", email: "test@example.invalid", emailVerified: true });
   return () => {};
 };
 try {
@@ -52,7 +52,7 @@ try {
   });
   await waitFor(() => assert.equal(document.documentElement.classList.contains("dark"), false));
   cleanup();
-  const { CollectionsSection, ProfileSection } = await import("../src/pages/account");
+  const { AccountPage, CollectionsSection, ProfileSection } = await import("../src/pages/account");
   const originalItems = platform.collections.items;
   let calls = 0;
   (platform.collections as any).items = async () => {
@@ -61,7 +61,7 @@ try {
     return [];
   };
   try {
-    const collections = render(<CollectionsSection collections={[{ id: "collection-1", name: "Example", description: "", updatedAt: "2026-01-01T00:00:00Z" } as any]} onReload={async () => {}} />);
+    const collections = render(<CollectionsSection collections={[{ id: "collection-1", name: "Example", description: "", updatedAt: "2026-01-01T00:00:00Z" } as any]} onReload={async () => {}} onNav={() => {}} />);
     assert.ok(collections.getByLabelText("Collection name"));
     assert.ok(collections.getByLabelText("Description (optional)"));
     fireEvent.click(collections.getByRole("button", { name: "Show items" }));
@@ -70,6 +70,8 @@ try {
     fireEvent.click(collections.getByRole("button", { name: "Retry" }));
     await collections.findByText("No items yet.");
     assert.equal(calls, 2);
+    fireEvent.change(collections.getByLabelText("Find a tool"), { target: { value: "nonexistent-tool-abcdef" } });
+    assert.ok(collections.getByRole("option", { name: "No matching tools" }));
   } finally {
     (platform.collections as any).items = originalItems;
   }
@@ -81,7 +83,33 @@ try {
   fireEvent.change(input, { target: { files: [oversized] } });
   await profile.findByText(/5 MB or smaller/);
   assert.equal((profile.getByRole("button", { name: /Upload photo/ }) as HTMLButtonElement).disabled, false);
-  console.log("UI interactions passed: account menu, theme sync, collection retry and oversized avatar recovery.");
+  cleanup();
+  const originalEnabled = platform.auth.enabled;
+  const repos = [platform.favorites, platform.workflows, platform.presets, platform.recentTools, platform.pinned, platform.collections];
+  const originalLists = repos.map(repo => repo.list);
+  let collectionRequests = 0;
+  try {
+    (platform.auth as any).enabled = true;
+    for (const repo of repos) (repo as any).list = async () => [];
+    (platform.collections as any).list = async () => {
+      collectionRequests++;
+      if (collectionRequests === 1) throw new Error("unavailable");
+      return [];
+    };
+    const nav = () => {};
+    const account = render(<PlatformAuthProvider><AccountPage section="favorites" onNav={nav} /></PlatformAuthProvider>);
+    await account.findByText(/Favorite a public tool/);
+    assert.equal(account.queryByText("This section is temporarily unavailable"), null);
+    account.rerender(<PlatformAuthProvider><AccountPage section="collections" onNav={nav} /></PlatformAuthProvider>);
+    await account.findByText("This section is temporarily unavailable");
+    assert.equal(account.queryByText(/No collections yet/), null);
+    fireEvent.click(account.getByRole("button", { name: "Retry" }));
+    await account.findByText(/No collections yet/);
+  } finally {
+    (platform.auth as any).enabled = originalEnabled;
+    repos.forEach((repo, index) => { (repo as any).list = originalLists[index]; });
+  }
+  console.log("UI interactions passed: menu, theme, collection retry, avatar recovery and partial account failures.");
 } finally {
   (platform.auth as any).subscribe = subscribe;
   cleanup();
