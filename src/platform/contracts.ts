@@ -26,7 +26,7 @@ export interface AuthProvider {
   readonly enabled: boolean;
   getUser(): Promise<User | null>;
   getSession(): Promise<AccountSession | null>;
-  signUp(input: { name: string; email: string; password: string; emailRedirectTo: string }): Promise<{ user: User; verificationRequired: boolean }>;
+  signUp(input: { name: string; email: string; password: string; emailRedirectTo: string }): Promise<{ user: User | null; verificationRequired: boolean }>;
   signInWithPassword(input: { email: string; password: string; remember: boolean }): Promise<User>;
   signOut(scope?: "local" | "global" | "others"): Promise<void>;
   requestPasswordReset(email: string, redirectTo: string): Promise<void>;

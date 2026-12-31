@@ -1,6 +1,13 @@
 # Update Manifest — corrected release candidate
 
 
+## Authentication state correctness — 2026-12-02
+
+- Modified: `src/platform/auth.ts`, `src/platform/auth-context.tsx`, `src/platform/contracts.ts`, `src/pages/auth.tsx`, `src/App.tsx`, `scripts/test-ui-interactions.tsx`, `scripts/test-browser-ui.mjs`, `UPDATE_MANIFEST.md`. No added/deleted files, dependencies, database, server API or environment changes.
+- A signup awaiting email verification no longer emits a signed-in user or fabricates a placeholder account. Session lookups started before newer auth events cannot overwrite them; auth context refreshes also ignore stale results. Verify screen no longer claims unverified users are verified, forms reset between auth modes, and success messages avoid asserting unverified delivery or global session invalidation.
+- Tests use synthetic responses and identities to exercise signup states and delayed-session races; local Chromium includes login, signup, and forgot-password page rendering at four widths in both themes. Existing limited axe audits remain scoped to the four previously listed routes. Live signup, recovery links, real session revocation, authorization and provider delivery require separately controlled end-to-end tests. Not deployed.
+
+
 ## API request builder reliability — 2026-12-02
 
 - Modified: `src/pages/api-testing.tsx`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`; added: `src/lib/api-request.ts`. No deleted files, dependencies, database, API or environment changes.
