@@ -90,6 +90,40 @@ export function useCopy(timeout = 1600): [boolean, (t: string) => void] {
   return [ok, copy];
 }
 
+// Manage focus for a modal without replacing the browser's normal Tab behavior.
+export function useModalFocus(open: boolean, onClose: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const container = ref.current;
+    if (!container) return;
+    const focusable = () => Array.from(container.querySelectorAll<HTMLElement>(
+      'button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([type="hidden"]):not([tabindex="-1"]), select:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"]), a[href]:not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])'
+    )).filter(element => !element.closest('[hidden], [aria-hidden="true"]') && window.getComputedStyle(element).display !== "none" && window.getComputedStyle(element).visibility !== "hidden");
+    (container.querySelector<HTMLElement>('[data-dialog-initial]') ?? focusable()[0] ?? container).focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeRef.current(); return; }
+      if (event.key !== "Tab") return;
+      const elements = focusable();
+      if (!elements.length) { event.preventDefault(); container.focus(); return; }
+      const first = elements[0], last = elements[elements.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !container.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && (document.activeElement === last || !container.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); if (previous?.isConnected) previous.focus(); };
+  }, [open]);
+  return ref;
+}
+
+export function ModalDialog({ label, onClose, children, className }: { label: string; onClose: () => void; children: ReactNode; className?: string }) {
+  const ref = useModalFocus(true, onClose);
+  return <div ref={ref} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className={className}>{children}</div>;
+}
+
 /* ---------- primitives ---------- */
 
 export function Panel({ className, children }: { className?: string; children: ReactNode }) {
@@ -192,11 +226,12 @@ export function Tabs({ tabs, active, onChange, ariaLabel }: { tabs: { id: string
         <button key={t.id} role="tab" aria-selected={active === t.id} tabIndex={active === t.id ? 0 : -1} title={t.hint}
           onClick={() => onChange(t.id)}
           onKeyDown={(e) => {
-            if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+            if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key) || !tabs.length) return;
             e.preventDefault();
             const idx = tabs.findIndex((x) => x.id === active);
-            const next = (idx + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+            const next = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (idx + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
             onChange(tabs[next].id);
+            ref.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
           }}
           className={cn(
             "rounded-lg px-3 py-1.5 text-[13px] font-medium transition",

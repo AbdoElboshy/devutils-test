@@ -18,8 +18,8 @@ Object.defineProperty(dom.window, "matchMedia", { value: () => ({ matches: false
 const { render, fireEvent, waitFor, cleanup, act } = await import("@testing-library/react");
 const { platform } = await import("../src/platform/index");
 const { PlatformAuthProvider } = await import("../src/platform/auth-context");
-const { Header } = await import("../src/components/chrome");
-const { setThemePreference } = await import("../src/components/ui");
+const { Header, CommandPalette } = await import("../src/components/chrome");
+const { setThemePreference, Tabs, ModalDialog } = await import("../src/components/ui");
 
 const subscribe = platform.auth.subscribe;
 (platform.auth as any).subscribe = (callback: (user: unknown) => void) => {
@@ -51,6 +51,55 @@ try {
     window.dispatchEvent(new dom.window.StorageEvent("storage", { key: "du:theme" }));
   });
   await waitFor(() => assert.equal(document.documentElement.classList.contains("dark"), false));
+  cleanup();
+  function PaletteHarness() {
+    const [open, setOpen] = React.useState(false);
+    return <PlatformAuthProvider><button onClick={() => setOpen(true)}>Open search</button><CommandPalette open={open} onClose={() => setOpen(false)} onNav={() => {}} /></PlatformAuthProvider>;
+  }
+  const palette = render(<PaletteHarness />);
+  const searchTrigger = palette.getByRole("button", { name: "Open search" });
+  searchTrigger.focus();
+  fireEvent.click(searchTrigger);
+  const searchInput = palette.getByRole("combobox");
+  assert.equal(document.activeElement, searchInput);
+  fireEvent.keyDown(searchInput, { key: "Tab", shiftKey: true });
+  assert.equal(document.activeElement, palette.getByRole("button", { name: "Close search" }));
+  fireEvent.keyDown(document.activeElement!, { key: "Tab" });
+  assert.equal(document.activeElement, searchInput);
+  fireEvent.keyDown(searchInput, { key: "Escape" });
+  assert.equal(palette.queryByRole("dialog"), null);
+  assert.equal(document.activeElement, searchTrigger);
+  cleanup();
+  function TabHarness() {
+    const [active, setActive] = React.useState("one");
+    return <Tabs tabs={[{ id: "one", label: "One" }, { id: "two", label: "Two" }, { id: "three", label: "Three" }]} active={active} onChange={setActive} />;
+  }
+  const tabView = render(<TabHarness />);
+  const firstTab = tabView.getByRole("tab", { name: "One" });
+  firstTab.focus();
+  fireEvent.keyDown(firstTab, { key: "ArrowRight" });
+  assert.equal(document.activeElement, tabView.getByRole("tab", { name: "Two" }));
+  assert.equal(document.activeElement?.getAttribute("aria-selected"), "true");
+  fireEvent.keyDown(document.activeElement!, { key: "End" });
+  assert.equal(document.activeElement, tabView.getByRole("tab", { name: "Three" }));
+  fireEvent.keyDown(document.activeElement!, { key: "Home" });
+  assert.equal(document.activeElement, firstTab);
+  cleanup();
+  function ModalHarness() {
+    const [open, setOpen] = React.useState(false);
+    return <><button onClick={() => setOpen(true)}>Open confirmation</button>{open && <ModalDialog label="Confirmation" onClose={() => setOpen(false)}><input aria-label="Type confirmation" /><button data-dialog-initial onClick={() => setOpen(false)}>Cancel</button></ModalDialog>}</>;
+  }
+  const modal = render(<ModalHarness />);
+  const modalTrigger = modal.getByRole("button", { name: "Open confirmation" });
+  modalTrigger.focus();
+  fireEvent.click(modalTrigger);
+  const cancel = modal.getByRole("button", { name: "Cancel" });
+  assert.equal(document.activeElement, cancel);
+  fireEvent.keyDown(cancel, { key: "Tab" });
+  assert.equal(document.activeElement, modal.getByRole("textbox", { name: "Type confirmation" }));
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  assert.equal(modal.queryByRole("dialog"), null);
+  assert.equal(document.activeElement, modalTrigger);
   cleanup();
   const { AccountPage, CollectionsSection, ProfileSection } = await import("../src/pages/account");
   const originalItems = platform.collections.items;
@@ -109,7 +158,7 @@ try {
     (platform.auth as any).enabled = originalEnabled;
     repos.forEach((repo, index) => { (repo as any).list = originalLists[index]; });
   }
-  console.log("UI interactions passed: menu, theme, collection retry, avatar recovery and partial account failures.");
+  console.log("UI interactions passed: menu, dialogs, keyboard tabs, theme, collection retry, avatar recovery and partial account failures.");
 } finally {
   (platform.auth as any).subscribe = subscribe;
   cleanup();

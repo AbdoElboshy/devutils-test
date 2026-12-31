@@ -15,7 +15,7 @@ import {
 } from "../platform/admin-api";
 import { applyRegistryOverlays, CATEGORIES, loadRegistryOverlays } from "../lib/registry";
 import { downloadFile } from "../lib/engine";
-import { Btn, ErrorCallout, Field, Panel, Select, Stat, TextInput, inputCls } from "../components/ui";
+import { Btn, ErrorCallout, Field, ModalDialog, Panel, Select, Stat, TextInput, inputCls } from "../components/ui";
 import { AccountUnavailable } from "./auth";
 import { cn } from "../utils/cn";
 
@@ -820,6 +820,7 @@ function UsersManager() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [confirm, setConfirm] = useState<UserConfirm>(null);
+  const [acting, setActing] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [roleChoice, setRoleChoice] = useState("moderator");
   const [planChoice, setPlanChoice] = useState("team");
@@ -861,6 +862,8 @@ function UsersManager() {
   const confirmed = confirmText.trim().toUpperCase() === "CONFIRM";
 
   async function act(fn: () => Promise<unknown>, message: string) {
+    if (acting) return;
+    setActing(true);
     setError("");
     try {
       await fn();
@@ -871,7 +874,7 @@ function UsersManager() {
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Action failed.");
-    }
+    } finally { setActing(false); }
   }
 
   return (
@@ -963,8 +966,8 @@ function UsersManager() {
       </div>
 
       {confirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Confirm administrative action">
-          <Panel className="w-full max-w-md space-y-3">
+        <ModalDialog label="Confirm administrative action" onClose={() => { if (!acting) { setConfirm(null); setConfirmText(""); setError(""); } }} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <Panel className="max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto p-5">
             <h2 className="text-[15px] font-bold capitalize">{confirm.kind.replace("-", " ")}</h2>
             <p className="text-[13px] leading-relaxed text-zinc-600 dark:text-zinc-400">
               Target: <strong className="break-all">{confirm.user.email ?? confirm.user.id}</strong>
@@ -997,10 +1000,10 @@ function UsersManager() {
             <Field label="Type CONFIRM to proceed" hint="Destructive administrative actions require typed confirmation.">
               <TextInput value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder="CONFIRM" />
             </Field>
-            {error && <ErrorCallout title="Action failed" message={error} hint="Nothing was changed. Correct the input and retry." />}
+            {error && <ErrorCallout title="Action failed" message={error} hint="Check the current user state before retrying." />}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => { setConfirm(null); setConfirmText(""); setError(""); }} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-[13px] font-medium dark:border-zinc-700">Cancel</button>
-              <button type="button" disabled={!confirmed || loading} onClick={() => {
+              <button type="button" data-dialog-initial disabled={acting} onClick={() => { setConfirm(null); setConfirmText(""); setError(""); }} className="rounded-lg border border-zinc-200 px-3 py-1.5 text-[13px] font-medium dark:border-zinc-700">Cancel</button>
+              <button type="button" disabled={!confirmed || loading || acting} onClick={() => {
                 if (!confirm || !confirmed) return;
                 const target = confirm.user.email ?? confirm.user.id;
                 if (confirm.kind === "suspend") return void act(() => suspendUser(confirm.user.id), `${target} suspended.`);
@@ -1012,7 +1015,7 @@ function UsersManager() {
               }} className="rounded-lg bg-zinc-900 px-3 py-1.5 text-[13px] font-semibold text-white disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900">Confirm</button>
             </div>
           </Panel>
-        </div>
+        </ModalDialog>
       )}
     </div>
   );

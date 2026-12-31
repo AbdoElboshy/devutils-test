@@ -231,3 +231,15 @@ provider-side and database state are not backed up or restored by that revert.
 - `scripts/test-ui-interactions.tsx`: cover isolated account failure, retry and
   empty-search behavior with mocked data. Live accounts and browser layout still
   require staging and real-user verification.
+
+## UI/UX keyboard and dialog slice
+
+- `src/components/ui.tsx`: shared modal focus containment, Escape handling and
+  focus restoration; tool tabs move keyboard focus with arrows/Home/End.
+- `src/components/chrome.tsx`: search dialog has a visible close control, starts
+  focused, and uses keyboard navigation without trapping list options in Tab order.
+- `src/pages/admin.tsx`: confirmation dialog receives focus handling, padding,
+  mobile-height scrolling, and disables repeated submit/cancel during an action.
+  Error copy avoids claiming that a failed request could not have changed state.
+- `scripts/test-ui-interactions.tsx`: DOM-level keyboard/focus regression checks.
+  Real browser, screen-reader, zoom and mobile testing are still required.
