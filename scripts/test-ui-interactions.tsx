@@ -381,6 +381,26 @@ try {
     (platform.auth as any).signOut = previousSignOut;
     cleanup();
   }
+  const { PinnedToolsPanel } = await import("../src/pages/account");
+  const originalReorder = platform.pinned.reorder;
+  let rejectReorder!: (cause: Error) => void;
+  let reorderCalls = 0, refreshCalls = 0;
+  try {
+    (platform.pinned as any).reorder = () => { reorderCalls++; return new Promise((_resolve, reject) => { rejectReorder = reject; }); };
+    const pins = render(<PinnedToolsPanel pinned={[{ toolId: "json", sortOrder: 0 }, { toolId: "regex", sortOrder: 1 }] as any} onNav={() => {}} onReload={async () => { refreshCalls++; }} />);
+    const down = pins.getByRole("button", { name: "Move JSON Toolkit down" });
+    fireEvent.click(down); fireEvent.click(down);
+    assert.equal(reorderCalls, 1);
+    assert.equal((down as HTMLButtonElement).disabled, true);
+    await act(async () => rejectReorder(new Error("network unavailable")));
+    await pins.findByRole("alert");
+    assert.match(pins.getByRole("alert").textContent!, /Refresh the list/);
+    fireEvent.click(pins.getByRole("button", { name: "Refresh pins" }));
+    await waitFor(() => assert.equal(refreshCalls, 1));
+  } finally {
+    (platform.pinned as any).reorder = originalReorder;
+    cleanup();
+  }
   const { PresetControl } = await import("../src/components/presets");
   const previousPresetSubscribe = platform.presets.subscribe;
   const previousPresetSave = platform.presets.save;

@@ -1,3 +1,4 @@
+import { createPinnedReorder } from "./pinned-reorder.mjs";
 import { createEnsureFavorite } from "./favorite-ensure.mjs";
 import { createSessionActions } from "./auth-session-actions.mjs";
 import { mountBillingUnavailable } from "./billing-unavailable.mjs";
@@ -23,7 +24,6 @@ import {
   safeCollectionItemInput,
   safeConfig,
   safeNextRoute,
-  safePinnedToolIds,
   safeSteps,
   sanitizeAnalyticsEvent,
   tokenExpiry,
@@ -1228,26 +1228,7 @@ app.delete("/api/account/pinned/:id", async (req, res) => {
   if (r.error) return sendError(res, r.error, "Unpin failed.");
   res.json({ ok: true });
 });
-app.put("/api/account/pinned", async (req, res) => {
-  const toolIds = safePinnedToolIds(req.body?.toolIds);
-  if (!toolIds.length) return res.status(400).json({ error: "At least one tool ID is required." });
-  const db = userDb(req.devutils.access);
-  const previous = await db.from("pinned_tools").select("tool_id,sort_order,created_at");
-  if (previous.error) return sendError(res, previous.error, "Reorder failed.");
-  const rows = previous.data ?? [];
-  const byId = new Map(rows.map((row) => [row.tool_id, row]));
-  const ordered = toolIds.map((toolId, index) => ({ tool_id: toolId, sort_order: index, created_at: byId.get(toolId)?.created_at ?? new Date().toISOString() }));
-  const keep = rows.filter((row) => !toolIds.includes(row.tool_id)).map((row) => ({ tool_id: row.tool_id, sort_order: ordered.length + (row.sort_order ?? 0), created_at: row.created_at }));
-  const removed = await db.from("pinned_tools").delete().neq("tool_id", "");
-  if (removed.error) return sendError(res, removed.error, "Reorder failed.");
-  const inserted = await db.from("pinned_tools").insert([...ordered, ...keep].map((row) => ({ user_id: req.devutils.user.id, ...row })));
-  if (inserted.error) {
-    // Best-effort restore so a mid-reorder failure never silently drops pins.
-    await db.from("pinned_tools").insert(rows.map((row) => ({ user_id: req.devutils.user.id, tool_id: row.tool_id, sort_order: row.sort_order, created_at: row.created_at })));
-    return sendError(res, inserted.error, "Reorder failed.");
-  }
-  res.json({ ok: true });
-});
+app.put("/api/account/pinned", createPinnedReorder({ userDb }));
 
 app.get("/api/account/collections", async (req, res) => {
   const r = await userDb(req.devutils.access).from("collections").select("id,name,description,created_at,updated_at").order("updated_at", { ascending: false });

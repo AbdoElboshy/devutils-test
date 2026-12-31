@@ -154,20 +154,24 @@ function DashboardSection({ name, favorites, workflows, presets, recent, pinned,
   </div>;
 }
 
-function PinnedToolsPanel({ pinned, onNav, onReload }: { pinned: PinnedTool[]; onNav: (route: string) => void; onReload: () => Promise<void> }) {
+export function PinnedToolsPanel({ pinned, onNav, onReload }: { pinned: PinnedTool[]; onNav: (route: string) => void; onReload: () => Promise<void> }) {
   const [toolId, setToolId] = useState("");
   const [message, setMessage] = useState("");
+  const [moving, setMoving] = useState(false);
+  const movingRef = useRef(false);
   const entries: Array<{ tool: Tool; sortOrder: number }> = [];
   pinned.forEach((item) => { const tool = TOOL_MAP[item.toolId]; if (tool) entries.push({ tool, sortOrder: item.sortOrder }); });
   entries.sort((a, b) => a.sortOrder - b.sortOrder);
   const ids = entries.map((entry) => entry.tool.id);
   const move = async (index: number, delta: number) => {
     const target = index + delta;
-    if (target < 0 || target >= ids.length) return;
+    if (movingRef.current || target < 0 || target >= ids.length) return;
     const next = ids.slice();
     [next[index], next[target]] = [next[target], next[index]];
+    movingRef.current = true; setMoving(true);
     try { await platform.pinned.reorder(next); await onReload(); setMessage(""); }
-    catch (error) { setMessage(error instanceof Error ? error.message : "Could not reorder pinned tools."); }
+    catch { setMessage("Could not confirm the new order. Refresh the list before trying again."); }
+    finally { movingRef.current = false; setMoving(false); }
   };
   const pin = async () => {
     if (!toolId) { setMessage("Choose a tool to pin."); return; }
@@ -187,9 +191,9 @@ function PinnedToolsPanel({ pinned, onNav, onReload }: { pinned: PinnedTool[]; o
           <div key={entry.tool.id} className="flex items-center justify-between gap-2 border-b border-zinc-100 py-2 text-[13px] font-medium last:border-0 dark:border-zinc-800">
             <button type="button" onClick={() => onNav(entry.tool.route)} className="text-left hover:text-emerald-700 dark:hover:text-emerald-300">{entry.tool.name}</button>
             <span className="flex items-center gap-1">
-              <button type="button" aria-label={"Move " + entry.tool.name + " up"} disabled={index === 0} onClick={() => { void move(index, -1); }} className="rounded-md px-1.5 py-0.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30 dark:hover:bg-zinc-900">&uarr;</button>
-              <button type="button" aria-label={"Move " + entry.tool.name + " down"} disabled={index === entries.length - 1} onClick={() => { void move(index, 1); }} className="rounded-md px-1.5 py-0.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30 dark:hover:bg-zinc-900">&darr;</button>
-              <button type="button" aria-label={"Unpin " + entry.tool.name} onClick={() => { void unpin(entry.tool.id); }} className="rounded-md px-1.5 py-0.5 text-zinc-400 hover:text-red-600">&#10005;</button>
+              <button type="button" aria-label={"Move " + entry.tool.name + " up"} disabled={moving || index === 0} onClick={() => { void move(index, -1); }} className="rounded-md px-1.5 py-0.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30 dark:hover:bg-zinc-900">&uarr;</button>
+              <button type="button" aria-label={"Move " + entry.tool.name + " down"} disabled={moving || index === entries.length - 1} onClick={() => { void move(index, 1); }} className="rounded-md px-1.5 py-0.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30 dark:hover:bg-zinc-900">&darr;</button>
+              <button type="button" aria-label={"Unpin " + entry.tool.name} disabled={moving} onClick={() => { void unpin(entry.tool.id); }} className="rounded-md px-1.5 py-0.5 text-zinc-400 hover:text-red-600">&#10005;</button>
             </span>
           </div>
         ))}
@@ -199,9 +203,9 @@ function PinnedToolsPanel({ pinned, onNav, onReload }: { pinned: PinnedTool[]; o
           <option value="">Choose a tool&hellip;</option>
           {Object.values(TOOL_MAP).map((tool) => <option key={tool.id} value={tool.id}>{tool.name}</option>)}
         </Select>
-        <Btn onClick={() => { void pin(); }} disabled={!toolId}><Pin size={13} /> Pin tool</Btn>
+        <Btn onClick={() => { void pin(); }} disabled={moving || !toolId}><Pin size={13} /> Pin tool</Btn>
       </div>
-      {message && <p className="mt-2 text-[12px] text-red-600">{message}</p>}
+      {message && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-red-600 dark:text-red-300"><span>{message}</span><button type="button" className="font-semibold underline" onClick={() => { void onReload().then(() => setMessage("")).catch(() => setMessage("Could not refresh pins. Try again.")); }}>Refresh pins</button></div>}
     </Panel>
   );
 }

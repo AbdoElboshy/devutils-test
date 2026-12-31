@@ -23,7 +23,9 @@
     "test:account-scope": "tsx scripts/test-account-scope.ts",
     "test:auth-sessions": "node scripts/test-auth-session-actions.mjs",
     "test:favorite-ensure": "node scripts/test-favorite-ensure.mjs",
-    "test:account-import": "tsx scripts/test-account-import.ts"
+    "test:account-import": "tsx scripts/test-account-import.ts",
+    "test:pinned-reorder-sql": "node scripts/test-pinned-reorder-sql.mjs",
+    "test:pinned-reorder-http": "node scripts/test-pinned-reorder-http.mjs"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",

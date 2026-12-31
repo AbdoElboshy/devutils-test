@@ -1,6 +1,14 @@
 # Update Manifest — corrected release candidate
 
 
+## Pinned-tool reorder candidate — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `scripts/test-ui-interactions.tsx`, `server/index.mjs`, `src/pages/account.tsx`, `UPDATE_MANIFEST.md`. Added: `server/pinned-reorder.mjs`, `scripts/test-pinned-reorder-http.mjs`, `scripts/test-pinned-reorder-sql.mjs`, `docs/security/pinned-reorder-candidate.sql`, `docs/security/PINNED_REORDER_CANDIDATE.md`. No deleted files or dependency changes.
+- Replaces the gateway delete/reinsert reorder with a fail-closed call to a separately installed versioned RPC. The candidate SQL is SECURITY INVOKER, filters by `auth.uid()`, updates existing rows in one statement and does not delete/insert pins. The UI blocks duplicate reorder actions and offers refresh on uncertain outcomes. Pin and unpin endpoints are unchanged.
+- IMPORTANT: SQL is only a candidate and has NOT been applied. Without it, this branch's reorder route returns an error; no unsafe fallback. Installing it is a shared-database change requiring independent schema/RLS/grant review, isolated real Supabase testing, explicit approval and a coordinated rollout. Existing already-dispatched operations and simultaneous pin/unpin remain concurrency considerations; do not claim full serialization.
+- Tests: synthetic PGlite RLS, validation, other-account isolation and rollback on injected update failure; mocked HTTP success, invalid input, missing RPC and uncertain transport; React interaction tests. Not a real provider, real two-account, PostgREST, backup/restore or concurrency test. Production unchanged.
+
+
 ## Safer account import — 2026-12-02
 
 - Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/pages/account.tsx`, `src/platform/account-sync.ts`, `src/platform/adaptive-repositories.ts`, `src/platform/contracts.ts`, `src/platform/http-repositories.ts`, `src/platform/local-repositories.ts`, `scripts/test-account-scope.ts`, `UPDATE_MANIFEST.md`. Added: `server/favorite-ensure.mjs`, `src/platform/account-portability.ts`, `scripts/test-favorite-ensure.mjs`, `scripts/test-account-import.ts`. No deleted files, dependency, schema or environment changes. New authenticated server endpoint: `POST /api/account/favorites/ensure`; deploy server and client together.
