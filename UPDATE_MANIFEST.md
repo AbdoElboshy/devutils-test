@@ -1,5 +1,13 @@
 # Update Manifest — corrected release candidate
 
+## Team member and invitation lookup hardening — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `UPDATE_MANIFEST.md`. Added: `server/team-member-add.mjs`, `server/team-invitations-list.mjs`, `scripts/test-team-member-add.mjs`, `scripts/test-team-invitations-list.mjs`. No schema or dependency changes.
+- Direct member add now checks team management permissions before looking up an email; only owners can add admins, and capacity is checked against the team owner's plan rather than the acting admin's. Duplicates return 409; uncertain insertion results tell users to inspect the roster. Successful inserts are not misreported as failed solely because a later audit call fails. This is an API behavior change for admins adding admins or having a different plan from the owner.
+- Invitation lookup no longer silently converts provider, roster, or team lookup failures into an empty invitation list. Team invitation creation and acceptance remain quarantined.
+- Capacity checks and insert are still separate, non-atomic operations: concurrent additions can exceed the limit. Existing already-dispatched requests cannot be canceled, and member creation has no consent workflow. Mock HTTP tests do not prove real authentication, PostgREST behavior, RLS, provider isolation or concurrency. Teams remain unverified; no deployment made.
+
+
 ## Team invitation and ownership quarantine — 2026-12-02
 
 - Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/pages/account.tsx`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`. Added: `server/team-changes-unavailable.mjs`, `scripts/test-team-changes-unavailable.mjs`. No schema, dependency or environment changes. Deploy client and server together.

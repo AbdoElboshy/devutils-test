@@ -1,3 +1,5 @@
+import { createMyTeamInvitationsList } from "./team-invitations-list.mjs";
+import { createTeamMemberAdd } from "./team-member-add.mjs";
 import { teamInvitationUnavailable, teamOwnershipUnavailable } from "./team-changes-unavailable.mjs";
 import { createTeamCollectionCopy } from "./team-collection-copy.mjs";
 import { createPinnedReorder } from "./pinned-reorder.mjs";
@@ -830,25 +832,7 @@ app.delete("/api/account/teams/:id/invitations/:inviteId", async (req, res) => {
   } catch (error) { sendError(res, error, "Invitation revoke failed."); }
 });
 
-app.get("/api/account/invitations", async (req, res) => {
-  try {
-    const who = await service.auth.admin.getUserById(req.devutils.user.id);
-    const myEmail = String(who.data?.user?.email ?? "").toLowerCase();
-    if (!myEmail) return res.json({ invitations: [] });
-    const r = await service.from("team_invitations").select("id,team_id,role,expires_at")
-      .eq("email", myEmail).is("revoked_at", null).is("accepted_at", null).gt("expires_at", new Date().toISOString());
-    if (r.error) return sendError(res, r.error, "Invitation lookup unavailable.");
-    const rows = r.data ?? [];
-    const out = [];
-    for (const row of rows) {
-      const member = await service.from("team_members").select("user_id", { count: "exact", head: true }).eq("team_id", row.team_id).eq("user_id", req.devutils.user.id);
-      if (member.error || (member.count ?? 0) > 0) continue;
-      const team = await service.from("teams").select("name").eq("id", row.team_id).maybeSingle();
-      out.push({ id: row.id, teamId: row.team_id, teamName: team.data?.name ?? "A team", role: row.role, expiresAt: row.expires_at });
-    }
-    res.json({ invitations: out });
-  } catch (error) { sendError(res, error, "Invitation lookup unavailable."); }
-});
+app.get("/api/account/invitations", createMyTeamInvitationsList({ service, sendError }));
 
 app.post("/api/account/invitations/:ref/accept", teamInvitationUnavailable);
 app.post("/api/account/teams/:id/owner", teamOwnershipUnavailable);
@@ -947,36 +931,7 @@ app.get("/api/account/teams/:id/members", async (req, res) => {
   } catch (error) { sendError(res, error, "Member list unavailable."); }
 });
 
-app.post("/api/account/teams/:id/members", async (req, res) => {
-  const teamId = String(req.params.id).slice(0, 64);
-  const email = String(req.body?.email ?? "").trim().slice(0, 254);
-  let userId = String(req.body?.userId ?? "").trim();
-  const role = ["admin", "member"].includes(req.body?.role) ? String(req.body.role) : "member";
-  if (email) {
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: "Enter a valid email address." });
-    const found = await service.rpc("find_user_by_email", { p_email: email });
-    if (found.error) return sendError(res, found.error, "Member lookup unavailable.");
-    userId = String(found.data ?? "").trim();
-    if (!userId) return res.status(404).json({ error: "No account with that email. Ask them to sign up first." });
-  }
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) return res.status(400).json({ error: "Provide the member's email address." });
-  try {
-    const me = await service.from("team_members").select("role").eq("team_id", teamId).eq("user_id", req.devutils.user.id).maybeSingle();
-    if (me.error) return sendError(res, me.error, "Member add failed.");
-    if (!me.data || !["owner", "admin"].includes(me.data.role)) return res.status(403).json({ error: "Only team owners and admins can add members." });
-    const planId = await planOfUser(req.devutils.user.id);
-    const count = await service.from("team_members").select("team_id", { count: "exact", head: true }).eq("team_id", teamId);
-    if (count.error) throw count.error;
-    if (!withinMemberLimit(planId, count.count ?? 0)) return res.status(429).json({ error: "This plan's team member limit has been reached." });
-    const target = await service.from("profiles").select("user_id").eq("user_id", userId).maybeSingle();
-    if (target.error) return sendError(res, target.error, "Member lookup unavailable.");
-    if (!target.data) return res.status(404).json({ error: "Unknown user." });
-    const ins = await service.from("team_members").insert({ team_id: teamId, user_id: userId, role });
-    if (ins.error) return sendError(res, ins.error, ins.error.code === "23505" ? "This user is already a member." : "Member add failed.");
-    await audit(req.devutils.user.id, "team_member_added", { team_id: teamId });
-    res.json({ ok: true });
-  } catch (error) { sendError(res, error, "Member add failed."); }
-});
+app.post("/api/account/teams/:id/members", createTeamMemberAdd({ service, planOfUser, withinMemberLimit, audit, sendError }));
 
 app.delete("/api/account/teams/:id/members/:userId", async (req, res) => {
   const teamId = String(req.params.id).slice(0, 64);
