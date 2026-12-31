@@ -101,7 +101,7 @@ try {
   assert.equal(modal.queryByRole("dialog"), null);
   assert.equal(document.activeElement, modalTrigger);
   cleanup();
-  const { AccountPage, ApiKeysSection, CollectionsSection, ProfileSection, WorkflowsSection } = await import("../src/pages/account");
+  const { AccountPage, ApiKeysSection, CollectionsSection, ProfileSection, WorkflowsSection, TeamsSection } = await import("../src/pages/account");
   const originalItems = platform.collections.items;
   let calls = 0;
   (platform.collections as any).items = async () => {
@@ -123,6 +123,51 @@ try {
     assert.ok(collections.getByRole("option", { name: "No matching tools" }));
   } finally {
     (platform.collections as any).items = originalItems;
+  }
+  cleanup();
+  const teamFetch = globalThis.fetch;
+  const teamWorkflowList = platform.workflows.list;
+  let failMembers = true;
+  let manager = false;
+  let failInvitations = false;
+  const fetchedPaths: string[] = [];
+  try {
+    (platform.workflows as any).list = async () => [];
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      const path = String(url); fetchedPaths.push(path);
+      if ((path.endsWith("/members") && failMembers) || (path === "/api/account/teams/team-1/invitations" && failInvitations)) return new Response(JSON.stringify({ error: "unavailable" }), { status: 503 });
+      const payload: Record<string, unknown> = path === "/api/account/teams" ? { teams: [{ id: "team-1", name: "Example team", role: manager ? "owner" : "member", memberCount: 1 }] }
+        : path === "/api/account/teams/team-1/invitations" ? { invitations: [] }
+        : path === "/api/account/invitations" ? { invitations: [] }
+        : path.endsWith("/workflows") ? { workflows: [] }
+        : path.endsWith("/members") ? { members: [] }
+        : path.endsWith("/collections") ? { collections: [] } : {};
+      return new Response(JSON.stringify(payload), { status: 200 });
+    }) as typeof fetch;
+    const team = render(<TeamsSection user={{ id: "test-user", planId: "team" } as any} />);
+    await team.findByRole("alert");
+    assert.match(team.getByRole("alert").textContent!, /could not be loaded/i);
+    assert.equal(team.queryByText(/No teams yet/), null);
+    assert.equal(team.queryByText("None yet."), null);
+    failMembers = false;
+    fireEvent.click(team.getByRole("button", { name: "Retry loading teams" }));
+    await team.findByText("Example team");
+    assert.equal(fetchedPaths.includes("/api/account/teams/team-1/invitations"), false, "Members do not request manager-only invitations");
+    cleanup();
+    manager = true; failInvitations = true;
+    const owner = render(<TeamsSection user={{ id: "test-user", planId: "team" } as any} />);
+    await owner.findByRole("alert");
+    assert.equal(owner.queryByText("No pending invitations."), null, "A failed invitation request must not look empty");
+    cleanup();
+    let resolveTeams!: (response: Response) => void;
+    globalThis.fetch = (async () => new Promise<Response>(resolve => { resolveTeams = resolve; })) as typeof fetch;
+    const pendingTeam = render(<TeamsSection user={{ id: "old-user", planId: "team" } as any} />);
+    await pendingTeam.findByRole("status");
+    pendingTeam.unmount();
+    await act(async () => { resolveTeams(new Response(JSON.stringify({ teams: [] }), { status: 200 })); });
+  } finally {
+    globalThis.fetch = teamFetch;
+    (platform.workflows as any).list = teamWorkflowList;
   }
   cleanup();
   const profile = render(<ProfileSection value={{ userId: "test-user", theme: "system" } as any} email="test@example.invalid" emailVerified={true} onSaved={async () => {}} />);

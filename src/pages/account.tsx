@@ -566,52 +566,62 @@ export function TeamsSection({ user }: { user: User }) {
   const enabled = platform.capabilities.hasFeature(user, "team_workspaces");
   const memberLimit = platform.capabilities.getLimit(user, "team_members");
 
-const load = useCallback(async () => {
+  const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "failed">("loading");
+  const loadRevision = useRef(0);
+  const load = useCallback(async () => {
+    const revision = ++loadRevision.current;
+    const isCurrent = () => activeRef.current && revision === loadRevision.current;
+    const checkCurrent = () => { if (!isCurrent()) throw new Error("Team load is no longer current."); };
+    const array = <T,>(value: T[] | undefined): T[] => {
+      if (!Array.isArray(value)) throw new Error("Invalid team data.");
+      return value;
+    };
+    setLoadStatus("loading");
     try {
       const data = await apiFetch<{ teams: TeamRow[] }>("/api/account/teams");
-      const list = data.teams ?? [];
+      checkCurrent();
+      const list = array(data.teams);
+      const [teamData, mineInv, mine] = await Promise.all([
+        Promise.all(list.map(async (team) => {
+          const base = `/api/account/teams/${encodeURIComponent(team.id)}`;
+          const [workflows, members, collections, invitations] = await Promise.all([
+            apiFetch<{ workflows: TeamWorkflowRow[] }>(`${base}/workflows`),
+            apiFetch<{ members: TeamMemberRow[] }>(`${base}/members`),
+            apiFetch<{ collections: TeamCollectionRow[] }>(`${base}/collections`),
+            team.role === "member" ? Promise.resolve({ invitations: [] as TeamInvitationRow[] }) : apiFetch<{ invitations: TeamInvitationRow[] }>(`${base}/invitations`),
+          ]);
+          checkCurrent();
+          const cols = array(collections.collections);
+          const items = await Promise.all(cols.map(async col => [
+            `${team.id}/${col.id}`,
+            array((await apiFetch<{ items: TeamCollectionItemRow[] }>(`${base}/collections/${encodeURIComponent(col.id)}/items`)).items),
+          ] as const));
+          return { id: team.id, workflows: array(workflows.workflows), members: array(members.members), collections: cols, invitations: array(invitations.invitations), items };
+        })),
+        apiFetch<{ invitations: MyInvitationRow[] }>("/api/account/invitations"),
+        platform.workflows.list(),
+      ]);
+      checkCurrent();
+      const invitations = array(mineInv.invitations);
+      const workflows = array(mine);
       setTeams(list);
-      const entries = await Promise.all(list.map(async (team) => {
-        try { return [team.id, (await apiFetch<{ workflows: TeamWorkflowRow[] }>(`/api/account/teams/${team.id}/workflows`)).workflows ?? []] as const; }
-        catch { return [team.id, []] as const; }
-      }));
-      setTeamWfs(Object.fromEntries(entries));
-      const memberEntries = await Promise.all(list.map(async (team) => {
-        try { return [team.id, (await apiFetch<{ members: TeamMemberRow[] }>(`/api/account/teams/${team.id}/members`)).members ?? []] as const; }
-        catch { return [team.id, []] as const; }
-      }));
-      setTeamMembers(Object.fromEntries(memberEntries));
-      const colList: [string, TeamCollectionRow[]][] = [];
-      const colItems: [string, TeamCollectionItemRow[]][] = [];
-      await Promise.all(list.map(async (team) => {
-        try {
-          const colData = await apiFetch<{ collections: TeamCollectionRow[] }>(`/api/account/teams/${team.id}/collections`);
-          colList.push([team.id, colData.collections ?? []]);
-          await Promise.all((colData.collections ?? []).map(async (col) => {
-            try { colItems.push([`${team.id}/${col.id}`, (await apiFetch<{ items: TeamCollectionItemRow[] }>(`/api/account/teams/${team.id}/collections/${col.id}/items`)).items ?? []]); }
-            catch { colItems.push([`${team.id}/${col.id}`, []]); }
-          }));
-        } catch { /* collections unavailable for this team */ }
-      }));
-      setTeamCols(Object.fromEntries(colList));
-      setTeamColItems(Object.fromEntries(colItems));
-      const invList: [string, TeamInvitationRow[]][] = [];
-      await Promise.all(list.map(async (team) => {
-        try { invList.push([team.id, (await apiFetch<{ invitations: TeamInvitationRow[] }>(`/api/account/teams/${team.id}/invitations`)).invitations ?? []]); }
-        catch { /* not a manager of this team */ }
-      }));
-      setTeamInvites(Object.fromEntries(invList));
-      try { const mineInv = await apiFetch<{ invitations: MyInvitationRow[] }>("/api/account/invitations"); setMyInvites(mineInv.invitations ?? []); } catch { setMyInvites([]); }
-      try { const mine = await platform.workflows.list(); setMyWorkflows(mine); }
-      catch { setMyWorkflows([]); }
+      setTeamWfs(Object.fromEntries(teamData.map(t => [t.id, t.workflows])));
+      setTeamMembers(Object.fromEntries(teamData.map(t => [t.id, t.members])));
+      setTeamCols(Object.fromEntries(teamData.map(t => [t.id, t.collections])));
+      setTeamInvites(Object.fromEntries(teamData.map(t => [t.id, t.invitations])));
+      setTeamColItems(Object.fromEntries(teamData.flatMap(t => t.items)));
+      setMyInvites(invitations);
+      setMyWorkflows(workflows);
+      setLoadStatus("ready");
+    } catch {
+      if (isCurrent()) setLoadStatus("failed");
     }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load teams."); }
   }, []);
 
 useEffect(() => { if (enabled) void load(); }, [enabled, load]);
 
 async function act(request: () => Promise<unknown>) {
-    if (busyRef.current) return;
+    if (busyRef.current || loadStatus !== "ready") return;
     busyRef.current = true; setBusy(true); setError("");
     try { checkTeamScope(); await request(); checkTeamScope(); await load(); }
     catch (cause) { if (activeRef.current) setError(cause instanceof Error ? cause.message : "Could not confirm the request. Check the current state before retrying."); }
@@ -619,6 +629,7 @@ async function act(request: () => Promise<unknown>) {
   }
 
 if (!enabled) return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</h2><p className="mt-3 rounded-xl border border-dashed border-zinc-300 p-4 text-[13px] leading-relaxed text-zinc-500 dark:border-zinc-700">Team workspaces are not currently available for this account.</p></Panel>;
+if (loadStatus !== "ready") return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</h2>{loadStatus === "loading" ? <p role="status" className="mt-3 text-[13px] text-zinc-500">Loading team data…</p> : <div role="alert" className="mt-3 text-[13px] text-red-700 dark:text-red-300"><p>Team data could not be loaded. A previous action may have completed; check the current state before retrying it.</p><Btn className="mt-2" onClick={() => void load()}>Retry loading teams</Btn></div>}</Panel>;
 
 return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</h2>
     <p className="mt-1 text-[12.5px] text-zinc-500">Member limit on this plan: {memberLimit === null ? "unlimited" : memberLimit}. Members are added by their account email address.</p>

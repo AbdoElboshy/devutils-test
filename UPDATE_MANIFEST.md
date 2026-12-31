@@ -1,5 +1,12 @@
 # Update Manifest — corrected release candidate
 
+## Team load errors — 2026-12-02
+
+- Modified: `src/pages/account.tsx`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`. No API, schema or dependency changes.
+- Team view now waits for the required lists, reports a failed load with a retry rather than displaying failed requests as empty data, and hides team actions until loading succeeds. Manager-only invitation lists are not requested for ordinary members. A failed refresh warns that a previous action may have completed. Stale observed loads cannot update the unmounted view or dispatch follow-up collection-item requests.
+- UI tests use mocked fetch and repositories to check failure, retry, member permissions for invitation-list loading, and unmount with a request pending. They do not prove real account-switch or backend authorization behavior. Existing in-flight requests cannot be canceled by this guard. Team features remain unverified and should not be enabled on this basis.
+
+
 ## Team copy safety candidate — 2026-12-02
 
 - Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/pages/account.tsx`, `UPDATE_MANIFEST.md`. Added: `server/team-collection-copy.mjs`, `src/platform/team-workflow-copy.ts`, `scripts/test-team-collection-copy.mjs`, `scripts/test-team-workflow-copy.ts`. No schema or dependency changes. Deploy server and client together.
