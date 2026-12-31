@@ -255,3 +255,11 @@ provider-side and database state are not backed up or restored by that revert.
 - `scripts/test-ui-interactions.tsx`: mocked DOM tests for a slow unrelated
   request and one-time-key behavior after refresh/copy failures. No live API keys
   are created. Real browser, auth and backend integration tests remain required.
+
+## Saved-item action feedback
+
+- `src/pages/account.tsx`: account favorite actions and workflow/preset deletion
+  have descriptive accessible names, visible request errors and guarded requests;
+  workflow and preset deletion require confirmation.
+- `scripts/test-ui-interactions.tsx`: mocked cancellation and deletion failure
+  regression checks. Does not exercise the live backend.

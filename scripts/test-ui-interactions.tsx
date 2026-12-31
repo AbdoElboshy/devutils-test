@@ -101,7 +101,7 @@ try {
   assert.equal(modal.queryByRole("dialog"), null);
   assert.equal(document.activeElement, modalTrigger);
   cleanup();
-  const { AccountPage, ApiKeysSection, CollectionsSection, ProfileSection } = await import("../src/pages/account");
+  const { AccountPage, ApiKeysSection, CollectionsSection, ProfileSection, WorkflowsSection } = await import("../src/pages/account");
   const originalItems = platform.collections.items;
   let calls = 0;
   (platform.collections as any).items = async () => {
@@ -183,7 +183,26 @@ try {
   fireEvent.click(keysView.getByRole("button", { name: "Copy" }));
   await keysView.findByText(/Could not copy automatically/);
   assert.ok(keysView.getByText("test-only-secret"));
-  console.log("UI interactions passed: menus, dialogs, tabs, theme, account loading and API-key feedback.");
+  cleanup();
+  const originalRemove = platform.workflows.remove;
+  const originalConfirm = window.confirm;
+  let deleteCalls = 0;
+  try {
+    (platform.workflows as any).remove = async () => { deleteCalls++; throw new Error("Delete failed"); };
+    window.confirm = () => false;
+    const workflowList = render(<WorkflowsSection workflows={[{ id: "one", name: "Important workflow", steps: [], updatedAt: "2026-01-01T00:00:00Z" } as any]} onNav={() => {}} onChanged={async () => {}} />);
+    fireEvent.click(workflowList.getByRole("button", { name: "Delete Important workflow" }));
+    assert.equal(deleteCalls, 0);
+    window.confirm = () => true;
+    fireEvent.click(workflowList.getByRole("button", { name: "Delete Important workflow" }));
+    await workflowList.findByText("Delete failed");
+    assert.equal(deleteCalls, 1);
+    assert.ok(workflowList.getByText("Important workflow"));
+  } finally {
+    (platform.workflows as any).remove = originalRemove;
+    window.confirm = originalConfirm;
+  }
+  console.log("UI interactions passed: menus, dialogs, tabs, account loading, API-key feedback and deletion safeguards.");
 } finally {
   (platform.auth as any).subscribe = subscribe;
   cleanup();
