@@ -19,12 +19,24 @@ jobs:
       - run: npx tsc --noEmit
       - run: npx tsx scripts/verify.ts
       - run: npm run test:server
+      - run: npm run test:auth-sessions
       - run: npm run test:paddle-signature
       - run: npm run test:billing-unavailable
       - run: npm run test:prelaunch-sql
       - run: npm run test:mysql-favorites
       - run: npm run test:mysql-config
       - run: npm run test:favorites
+      - run: npm run test:account-scope
+      - run: npm run test:favorite-ensure
+      - run: npm run test:account-import
+      - run: npm run test:local-merge
+      - run: npm run test:team-copy
+      - run: npm run test:team-unavailable
+      - run: npm run test:team-member-add
+      - run: npm run test:team-invitations
+      - run: npm run test:team-create
+      - run: npm run test:pinned-reorder-sql
+      - run: npm run test:pinned-reorder-http
       - run: npm run test:site-theme
       - run: npm run test:ui-interactions
       - run: npm run build

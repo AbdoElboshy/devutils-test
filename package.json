@@ -19,7 +19,19 @@
     "test:billing-unavailable": "node scripts/test-billing-unavailable.mjs",
     "test:prelaunch-sql": "node scripts/test-prelaunch-sql.mjs",
     "test:ui-interactions": "tsx scripts/test-ui-interactions.tsx",
-    "test:browser-ui": "node scripts/test-browser-ui.mjs"
+    "test:browser-ui": "node scripts/test-browser-ui.mjs",
+    "test:account-scope": "tsx scripts/test-account-scope.ts",
+    "test:auth-sessions": "node scripts/test-auth-session-actions.mjs",
+    "test:favorite-ensure": "node scripts/test-favorite-ensure.mjs",
+    "test:account-import": "tsx scripts/test-account-import.ts",
+    "test:pinned-reorder-sql": "node scripts/test-pinned-reorder-sql.mjs",
+    "test:pinned-reorder-http": "node scripts/test-pinned-reorder-http.mjs",
+    "test:local-merge": "tsx scripts/test-local-merge.ts",
+    "test:team-copy": "node scripts/test-team-collection-copy.mjs && tsx scripts/test-team-workflow-copy.ts",
+    "test:team-unavailable": "node scripts/test-team-changes-unavailable.mjs",
+    "test:team-member-add": "node scripts/test-team-member-add.mjs",
+    "test:team-invitations": "node scripts/test-team-invitations-list.mjs",
+    "test:team-create": "node scripts/test-team-create.mjs"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",

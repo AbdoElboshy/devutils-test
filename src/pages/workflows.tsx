@@ -216,7 +216,7 @@ export function WorkflowsPage({ onNav }: { onNav: (route: string) => void }) {
             <div className="mt-2 space-y-1">
               {WORKFLOW_TEMPLATES.map((workflow) => (
                 <WorkflowChoice key={workflow.id} workflow={workflow} active={selected.id === workflow.id} favorite={favoriteIds.includes(workflow.id)}
-                  onChoose={() => choose(workflow, workflow)} onFavorite={() => { void platform.favorites.toggle("workflow", workflow.id); }} />
+                  onChoose={() => choose(workflow, workflow)} onFavorite={() => { void platform.favorites.toggle("workflow", workflow.id).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Could not update favorite.")); }} />
               ))}
             </div>
           </Panel>

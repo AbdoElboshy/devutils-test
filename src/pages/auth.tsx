@@ -1,8 +1,9 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ArrowLeft, Check, KeyRound, LockKeyhole, Mail, ShieldCheck } from "lucide-react";
 import { platform } from "../platform";
 import { platformConfig } from "../platform/config";
 import { useAuth } from "../platform/auth-context";
+import { setAuthNotice, takeAuthNotice } from "../platform/auth-notice";
 import { Btn, Check as CheckControl, ErrorCallout, Field, Panel, TextInput } from "../components/ui";
 
 type AuthMode = "login" | "signup" | "forgot" | "reset" | "verify";
@@ -29,7 +30,8 @@ export function AuthPage({ mode, onNav }: { mode: AuthMode; onNav: (route: strin
     if (!reason) reason = new URLSearchParams(window.location.search).get("auth_error") ?? "";
     return reason === "expired" ? "This email link is expired or has already been used. Request a new one." : reason ? "This authentication link is invalid. Request a new link." : "";
   });
-  const [message, setMessage] = useState(() => { try { const value = sessionStorage.getItem("du:auth:notice") ?? ""; sessionStorage.removeItem("du:auth:notice"); return value; } catch { return ""; } });
+  const [message, setMessage] = useState("");
+  useEffect(() => { const notice = takeAuthNotice(); if (notice) setMessage(notice); }, []);
   const checks = useMemo(() => passwordChecks(password), [password]);
 
   if (!auth.enabled) return <AccountUnavailable onNav={onNav} />;
@@ -55,8 +57,9 @@ export function AuthPage({ mode, onNav }: { mode: AuthMode; onNav: (route: strin
       } else if (mode === "reset") {
         if (!checks.every((check) => check.valid)) throw new Error("Password does not meet all requirements.");
         if (password !== confirm) throw new Error("Passwords do not match.");
-        await platform.auth.updatePassword(password);
-        try { sessionStorage.setItem("du:auth:notice", "Password updated. Sign in with your new password."); } catch { /* noop */ }
+        const result = await platform.auth.updatePassword(password);
+        const notice = result.allSessionsRevoked ? "Password updated. Sign in with your new password. Existing access tokens may remain valid until they expire." : "Password updated, but sign-out of other sessions could not be confirmed. Sign in and review your sessions.";
+        setAuthNotice(notice);
         onNav("/login");
       } else {
         if (!email.trim()) throw new Error("Enter the email address used during signup.");

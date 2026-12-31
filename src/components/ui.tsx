@@ -43,33 +43,38 @@ export function usePreferenceStorage<T>(key: "du:theme", initial: T): [T, (v: T 
   return [val, set];
 }
 
+export function reportSaveError(cause: unknown) {
+  const message = cause instanceof Error ? cause.message : "Could not update saved data. Please try again.";
+  window.dispatchEvent(new CustomEvent("du:save-error", { detail: message }));
+}
+
 export function useFavorites() {
   const [favs, setFavs] = useState<string[]>([]);
   useEffect(() => platform.favorites.subscribe((items) => {
     setFavs(items.filter((item) => item.kind === "tool").map((item) => item.targetId));
   }), []);
-  const toggle = useCallback((id: string) => { void platform.favorites.toggle("tool", id); }, []);
+  const toggle = useCallback((id: string) => { void platform.favorites.toggle("tool", id).catch(reportSaveError); }, []);
   return { favs, toggle, has: (id: string) => favs.includes(id) };
 }
 
 export function useEntityFavorite(kind: "tool" | "toolkit" | "workflow" | "integration", targetId: string) {
   const [active, setActive] = useState(false);
   useEffect(() => platform.favorites.subscribe((items) => setActive(items.some((item) => item.kind === kind && item.targetId === targetId))), [kind, targetId]);
-  const toggle = useCallback(() => { void platform.favorites.toggle(kind, targetId); }, [kind, targetId]);
+  const toggle = useCallback(() => { void platform.favorites.toggle(kind, targetId).catch(reportSaveError); }, [kind, targetId]);
   return { active, toggle };
 }
 
 export function useRecents() {
   const [recents, setRecents] = useState<string[]>([]);
   useEffect(() => platform.recentTools.subscribe((items) => setRecents(items.map((item) => item.toolId))), []);
-  const push = useCallback((id: string) => { void platform.recentTools.record(id); }, []);
+  const push = useCallback((id: string) => { void platform.recentTools.record(id).catch(reportSaveError); }, []);
   return { recents, push };
 }
 
 export function usePinned() {
   const [pinned, setPinned] = useState<string[]>([]);
   useEffect(() => platform.pinned.subscribe((items) => setPinned(items.map((item) => item.toolId))), []);
-  const toggle = useCallback((id: string) => { void (pinned.includes(id) ? platform.pinned.unpin(id) : platform.pinned.pin(id)); }, [pinned]);
+  const toggle = useCallback((id: string) => { void (pinned.includes(id) ? platform.pinned.unpin(id) : platform.pinned.pin(id)).catch(reportSaveError); }, [pinned]);
   return { pinned, toggle, has: (id: string) => pinned.includes(id) };
 }
 
@@ -176,11 +181,11 @@ export function Toggle({ label, checked, onChange }: { label: string; checked: b
   );
 }
 
-export function Btn({ children, onClick, variant = "secondary", className, title, disabled, type = "button" }: {
-  children: ReactNode; onClick?: () => void; variant?: "primary" | "secondary" | "ghost" | "danger"; className?: string; title?: string; disabled?: boolean; type?: "button" | "submit" | "reset";
+export function Btn({ children, onClick, variant = "secondary", className, title, disabled, type = "button", "aria-label": ariaLabel }: {
+  children: ReactNode; onClick?: () => void; variant?: "primary" | "secondary" | "ghost" | "danger"; className?: string; title?: string; disabled?: boolean; type?: "button" | "submit" | "reset"; "aria-label"?: string;
 }) {
   return (
-    <button type={type} title={title} disabled={disabled} onClick={onClick}
+    <button type={type} title={title} disabled={disabled} onClick={onClick} aria-label={ariaLabel}
       className={cn(
         "du-btn inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-medium transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40",
         variant === "primary" && "du-btn-primary bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-emerald-600 dark:text-white dark:hover:bg-emerald-500",

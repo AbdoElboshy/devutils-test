@@ -1,3 +1,11 @@
+import { createTeam } from "./team-create.mjs";
+import { createMyTeamInvitationsList } from "./team-invitations-list.mjs";
+import { createTeamMemberAdd } from "./team-member-add.mjs";
+import { teamInvitationUnavailable, teamOwnershipUnavailable } from "./team-changes-unavailable.mjs";
+import { createTeamCollectionCopy } from "./team-collection-copy.mjs";
+import { createPinnedReorder } from "./pinned-reorder.mjs";
+import { createEnsureFavorite } from "./favorite-ensure.mjs";
+import { createSessionActions } from "./auth-session-actions.mjs";
 import { mountBillingUnavailable } from "./billing-unavailable.mjs";
 import { readSiteTheme, writeSiteTheme, isSiteTheme } from "./site-theme.mjs";
 import { mountApiV1, createGatewayStats, normalizePlanId, normalizeWorkflowSteps, planAllowsTeams, withinMemberLimit, canRemoveMember, canManageTeamWorkflows, checkMonthlyQuota, apiV1ErrorStatus, API_V1_PLAN_LIMITS, getExecuteOperation } from "./api-v1.mjs";
@@ -21,7 +29,6 @@ import {
   safeCollectionItemInput,
   safeConfig,
   safeNextRoute,
-  safePinnedToolIds,
   safeSteps,
   sanitizeAnalyticsEvent,
   tokenExpiry,
@@ -401,19 +408,13 @@ app.get("/api/auth/session", requireSession, (req, res) => {
   });
 });
 
-app.post("/api/auth/logout", authLimit, requireOrigin, requireCsrf, requireSession, async (req, res) => {
-  try {
-    const scope = ["local", "global", "others"].includes(req.body?.scope) ? req.body.scope : "local";
-    const scoped = supabase(process.env.SUPABASE_PUBLISHABLE_KEY);
-    await scoped.auth.setSession({ access_token: req.devutils.access, refresh_token: req.devutils.refresh });
-    await scoped.auth.signOut({ scope });
-    if (scope !== "others") clearSessionCookies(res);
-    res.json({ ok: true });
-  } catch (error) {
-    clearSessionCookies(res);
-    sendError(res, error, "Logout failed.");
-  }
+const sessionActions = createSessionActions({
+  createScopedClient: () => supabase(process.env.SUPABASE_PUBLISHABLE_KEY),
+  clearSessionCookies,
+  sendError,
+  audit,
 });
+app.post("/api/auth/logout", authLimit, requireOrigin, requireCsrf, requireSession, sessionActions.logout);
 
 app.post("/api/auth/forgot", authLimit, requireOrigin, requireCsrf, async (req, res) => {
   const email = String(req.body?.email ?? "").trim().toLowerCase();
@@ -449,22 +450,7 @@ app.get("/api/auth/confirm", authLimit, async (req, res) => {
   }
 });
 
-app.post("/api/auth/password", authLimit, requireOrigin, requireCsrf, requireSession, async (req, res) => {
-  try {
-    const password = String(req.body?.password ?? "");
-    if (password.length < 10) return res.status(400).json({ error: "Password must contain at least 10 characters." });
-    const scoped = supabase(process.env.SUPABASE_PUBLISHABLE_KEY);
-    await scoped.auth.setSession({ access_token: req.devutils.access, refresh_token: req.devutils.refresh });
-    const result = await scoped.auth.updateUser({ password });
-    if (result.error) throw result.error;
-    await audit(req.devutils.user.id, "password_changed", {});
-    await scoped.auth.signOut({ scope: "global" });
-    clearSessionCookies(res);
-    res.json({ ok: true, reauthenticationRequired: true });
-  } catch (error) {
-    sendError(res, error, "Password update failed.");
-  }
-});
+app.post("/api/auth/password", authLimit, requireOrigin, requireCsrf, requireSession, sessionActions.changePassword);
 
 app.post("/api/auth/email", authLimit, requireOrigin, requireCsrf, requireSession, async (req, res) => {
   try {
@@ -551,6 +537,8 @@ app.get("/api/account/favorites", async (req, res) => {
   if (r.error) return sendError(res, r.error);
   res.json(r.data);
 });
+// Additive import must never use toggle: a concurrent duplicate could remove an existing favorite.
+app.post("/api/account/favorites/ensure", createEnsureFavorite({ userDb, sendError }));
 app.post("/api/account/favorites/toggle", async (req, res) => {
   const kind = String(req.body?.kind ?? "");
   const target = String(req.body?.targetId ?? "").slice(0, 200);
@@ -795,39 +783,7 @@ app.delete("/api/account/teams/:id/collections/:colId/items/:targetId", async (r
   } catch (error) { sendError(res, error, "Team collection item deletion failed."); }
 });
 
-app.post("/api/account/teams/:id/collections/:colId/copy", async (req, res) => {
-  const teamId = String(req.params.id).slice(0, 64);
-  const colId = String(req.params.colId).slice(0, 200);
-  try {
-    const me = await service.from("team_members").select("role").eq("team_id", teamId).eq("user_id", req.devutils.user.id).maybeSingle();
-    if (me.error) return sendError(res, me.error, "Team collection copy failed.");
-    if (!me.data) return res.status(404).json({ error: "Unknown team." });
-    const col = await service.from("team_collections").select("id,name,description").eq("team_id", teamId).eq("id", colId).maybeSingle();
-    if (col.error) return sendError(res, col.error, "Team collection copy failed.");
-    if (!col.data) return res.status(404).json({ error: "Unknown collection." });
-    const items = await service.from("team_collection_items").select("kind,target_id,sort_order").eq("team_id", teamId).eq("collection_id", colId).order("sort_order");
-    if (items.error) return sendError(res, items.error, "Team collection copy failed.");
-    const db = userDb(req.devutils.access);
-    const copyName = `${col.data.name} (team copy)`.slice(0, 60);
-    const existing = await db.from("collections").select("id").eq("name", copyName).maybeSingle();
-    if (existing.error) return sendError(res, existing.error, "Team collection copy failed.");
-    let collectionId;
-    if (existing.data) collectionId = existing.data.id;
-    else {
-      const created = await db.from("collections").insert({ user_id: req.devutils.user.id, name: copyName, description: String(col.data.description ?? "").slice(0, 200) }).select("id");
-      if (created.error) return sendError(res, created.error, "Team collection copy failed.");
-      collectionId = created.data[0].id;
-    }
-    const clear = await db.from("collection_items").delete().eq("collection_id", collectionId);
-    if (clear.error) return sendError(res, clear.error, "Team collection copy failed.");
-    const rows = (items.data ?? []).map((row) => ({ collection_id: collectionId, user_id: req.devutils.user.id, kind: row.kind, target_id: row.target_id, sort_order: row.sort_order ?? 0 }));
-    if (rows.length) {
-      const ins = await db.from("collection_items").insert(rows);
-      if (ins.error) return sendError(res, ins.error, "Team collection copy failed.");
-    }
-    res.json({ ok: true, collectionId, name: copyName });
-  } catch (error) { sendError(res, error, "Team collection copy failed."); }
-});
+app.post("/api/account/teams/:id/collections/:colId/copy", createTeamCollectionCopy({ service, userDb, sendError }));
 
 app.delete("/api/account/teams/:id/collections/:colId", async (req, res) => {
   const teamId = String(req.params.id).slice(0, 64);
@@ -844,67 +800,10 @@ app.delete("/api/account/teams/:id/collections/:colId", async (req, res) => {
   } catch (error) { sendError(res, error, "Team collection deletion failed."); }
 });
 
-/* p17: team invitations (token links, revocation, single-use accept with
-   email-match enforcement) and ownership transfer. Service-role access with
-   explicit per-route authorization, mirroring p13/p16. No email provider is
-   configured, so invites return a copyable link and also surface in the
-   invitee's in-app pending list. */
-
-/* p20: best-effort invitation email via Resend. Env-gated: without RESEND_API_KEY
-   the invite behaves exactly as before (link shown in the UI, no email sent).
-   A failed send is logged, never fatal - the invite link always works. */
-async function sendInviteEmail({ to, inviteUrl, expiresAt }) {
-  /* RFC 2606 reserved domains (smoke tests use .invalid) - never deliverable, skip the send. */
-  const domain = (to.split("@")[1] || "").toLowerCase();
-  if (domain.endsWith(".invalid") || domain.endsWith(".test") || domain.endsWith(".example") || domain === "localhost") return false;
-  const key = process.env.RESEND_API_KEY;
-  if (!key) return false;
-  try {
-    const r = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: process.env.INVITE_EMAIL_FROM || "DevUtils <onboarding@resend.dev>",
-        to: [to],
-        subject: "You're invited to join a team on DevUtils",
-        html: `<p>Someone invited you to join their team on DevUtils.</p><p><a href="${inviteUrl}">Accept the invitation</a></p><p>This link expires ${new Date(expiresAt).toUTCString()}. If you don't have an account yet, sign up first, then open the link.</p><p style="color:#666">If you weren't expecting this, you can ignore this email.</p>`,
-      }),
-    });
-    if (!r.ok) console.warn("invite email send failed:", r.status, await r.text().catch(() => ""));
-    return r.ok;
-  } catch (cause) { console.warn("invite email send failed:", cause); return false; }
-}
-
-app.post("/api/account/teams/:id/invitations", async (req, res) => {
-  const teamId = String(req.params.id).slice(0, 64);
-  const email = String(req.body?.email ?? "").trim().toLowerCase().slice(0, 254);
-  const role = ["admin", "member"].includes(req.body?.role) ? String(req.body.role) : "member";
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: "Enter a valid email address." });
-  try {
-    const me = await service.from("team_members").select("role").eq("team_id", teamId).eq("user_id", req.devutils.user.id).maybeSingle();
-    if (me.error) return sendError(res, me.error, "Invitation create failed.");
-    if (!me.data) return res.status(404).json({ error: "Unknown team." });
-    if (!["owner", "admin"].includes(me.data.role)) return res.status(403).json({ error: "Only team owners and admins can invite members." });
-    const planId = await planOfUser(req.devutils.user.id);
-    const members = await service.from("team_members").select("team_id", { count: "exact", head: true }).eq("team_id", teamId);
-    if (members.error) throw members.error;
-    const active = await service.from("team_invitations").select("id", { count: "exact", head: true })
-      .eq("team_id", teamId).is("revoked_at", null).is("accepted_at", null).gt("expires_at", new Date().toISOString());
-    if (active.error) throw active.error;
-    if (!withinMemberLimit(planId, (members.count ?? 0) + (active.count ?? 0))) return res.status(429).json({ error: "This plan's team member limit has been reached." });
-    const dupe = await service.from("team_invitations").select("id").eq("team_id", teamId).eq("email", email).is("revoked_at", null).is("accepted_at", null).gt("expires_at", new Date().toISOString()).maybeSingle();
-    if (dupe.error) return sendError(res, dupe.error, "Invitation create failed.");
-    if (dupe.data) return res.status(409).json({ error: "An invitation for this email is already pending for this team." });
-    const token = randomBytes(32).toString("base64url");
-    const tokenHash = createHash("sha256").update(token).digest("hex");
-    const ins = await service.from("team_invitations").insert({ team_id: teamId, email, role, token_hash: tokenHash, invited_by: req.devutils.user.id }).select("id,expires_at");
-    if (ins.error) return sendError(res, ins.error, "Invitation create failed.");
-    await audit(req.devutils.user.id, "team_invitation_created", { team_id: teamId });
-    const inviteUrl = `${req.protocol}://${req.get("host")}/account?invite=${token}`;
-    const emailSent = await sendInviteEmail({ to: email, inviteUrl, expiresAt: ins.data[0].expires_at });
-    res.json({ id: ins.data[0].id, email, role, expiresAt: ins.data[0].expires_at, token, inviteUrl, emailSent });
-  } catch (error) { sendError(res, error, "Invitation create failed."); }
-});
+/* Invitation creation and acceptance are disabled until their multi-step
+ * state transitions can be made atomic and tested against the real provider.
+ * Existing invitations can still be listed and revoked. */
+app.post("/api/account/teams/:id/invitations", teamInvitationUnavailable);
 
 app.get("/api/account/teams/:id/invitations", async (req, res) => {
   const teamId = String(req.params.id).slice(0, 64);
@@ -934,82 +833,10 @@ app.delete("/api/account/teams/:id/invitations/:inviteId", async (req, res) => {
   } catch (error) { sendError(res, error, "Invitation revoke failed."); }
 });
 
-app.get("/api/account/invitations", async (req, res) => {
-  try {
-    const who = await service.auth.admin.getUserById(req.devutils.user.id);
-    const myEmail = String(who.data?.user?.email ?? "").toLowerCase();
-    if (!myEmail) return res.json({ invitations: [] });
-    const r = await service.from("team_invitations").select("id,team_id,role,expires_at")
-      .eq("email", myEmail).is("revoked_at", null).is("accepted_at", null).gt("expires_at", new Date().toISOString());
-    if (r.error) return sendError(res, r.error, "Invitation lookup unavailable.");
-    const rows = r.data ?? [];
-    const out = [];
-    for (const row of rows) {
-      const member = await service.from("team_members").select("user_id", { count: "exact", head: true }).eq("team_id", row.team_id).eq("user_id", req.devutils.user.id);
-      if (member.error || (member.count ?? 0) > 0) continue;
-      const team = await service.from("teams").select("name").eq("id", row.team_id).maybeSingle();
-      out.push({ id: row.id, teamId: row.team_id, teamName: team.data?.name ?? "A team", role: row.role, expiresAt: row.expires_at });
-    }
-    res.json({ invitations: out });
-  } catch (error) { sendError(res, error, "Invitation lookup unavailable."); }
-});
+app.get("/api/account/invitations", createMyTeamInvitationsList({ service, sendError }));
 
-app.post("/api/account/invitations/:ref/accept", async (req, res) => {
-  const ref = String(req.params.ref).slice(0, 128);
-  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref);
-  try {
-    const inv = isUuid
-      ? await service.from("team_invitations").select("*").eq("id", ref).maybeSingle()
-      : await service.from("team_invitations").select("*").eq("token_hash", createHash("sha256").update(ref).digest("hex")).maybeSingle();
-    if (inv.error) return sendError(res, inv.error, "Invitation accept failed.");
-    if (!inv.data) return res.status(404).json({ error: "Unknown invitation." });
-    if (inv.data.revoked_at) return res.status(410).json({ error: "This invitation was revoked." });
-    if (inv.data.accepted_at) return res.status(400).json({ error: "This invitation was already used." });
-    if (new Date(inv.data.expires_at).getTime() <= Date.now()) return res.status(410).json({ error: "This invitation expired." });
-    const who = await service.auth.admin.getUserById(req.devutils.user.id);
-    const myEmail = String(who.data?.user?.email ?? "").toLowerCase();
-    if (!myEmail || myEmail !== String(inv.data.email).toLowerCase()) return res.status(403).json({ error: "This invitation was sent to a different email address." });
-    const already = await service.from("team_members").select("user_id").eq("team_id", inv.data.team_id).eq("user_id", req.devutils.user.id).maybeSingle();
-    if (already.error) return sendError(res, already.error, "Invitation accept failed.");
-    if (already.data) return res.status(400).json({ error: "You are already a member of this team." });
-    const team = await service.from("teams").select("owner_user_id").eq("id", inv.data.team_id).maybeSingle();
-    if (team.error || !team.data) return res.status(404).json({ error: "This team no longer exists." });
-    const planId = await planOfUser(team.data.owner_user_id);
-    const count = await service.from("team_members").select("team_id", { count: "exact", head: true }).eq("team_id", inv.data.team_id);
-    if (count.error) throw count.error;
-    if (!withinMemberLimit(planId, count.count ?? 0)) return res.status(429).json({ error: "This plan's team member limit has been reached." });
-    const ins = await service.from("team_members").insert({ team_id: inv.data.team_id, user_id: req.devutils.user.id, role: inv.data.role });
-    if (ins.error) return sendError(res, ins.error, "Invitation accept failed.");
-    const mark = await service.from("team_invitations").update({ accepted_at: new Date().toISOString() }).eq("id", inv.data.id);
-    if (mark.error) return sendError(res, mark.error, "Invitation accept failed.");
-    await audit(req.devutils.user.id, "team_invitation_accepted", { team_id: inv.data.team_id });
-    res.json({ ok: true, teamId: inv.data.team_id });
-  } catch (error) { sendError(res, error, "Invitation accept failed."); }
-});
-
-app.post("/api/account/teams/:id/owner", async (req, res) => {
-  const teamId = String(req.params.id).slice(0, 64);
-  const targetId = String(req.body?.userId ?? "").trim();
-  try {
-    const me = await service.from("team_members").select("role").eq("team_id", teamId).eq("user_id", req.devutils.user.id).maybeSingle();
-    if (me.error) return sendError(res, me.error, "Ownership transfer failed.");
-    if (!me.data) return res.status(404).json({ error: "Unknown team." });
-    if (me.data.role !== "owner") return res.status(403).json({ error: "Only the team owner can transfer ownership." });
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetId)) return res.status(400).json({ error: "Choose a member to transfer ownership to." });
-    if (targetId === req.devutils.user.id) return res.status(400).json({ error: "You already own this team." });
-    const target = await service.from("team_members").select("role").eq("team_id", teamId).eq("user_id", targetId).maybeSingle();
-    if (target.error) return sendError(res, target.error, "Ownership transfer failed.");
-    if (!target.data) return res.status(404).json({ error: "That user is not a member of this team." });
-    const upTeam = await service.from("teams").update({ owner_user_id: targetId, updated_at: new Date().toISOString() }).eq("id", teamId);
-    if (upTeam.error) return sendError(res, upTeam.error, "Ownership transfer failed.");
-    const upNew = await service.from("team_members").update({ role: "owner" }).eq("team_id", teamId).eq("user_id", targetId);
-    if (upNew.error) return sendError(res, upNew.error, "Ownership transfer failed.");
-    const upOld = await service.from("team_members").update({ role: "admin" }).eq("team_id", teamId).eq("user_id", req.devutils.user.id);
-    if (upOld.error) return sendError(res, upOld.error, "Ownership transfer failed.");
-    await audit(req.devutils.user.id, "team_ownership_transferred", { team_id: teamId, to_user_id: targetId });
-    res.json({ ok: true });
-  } catch (error) { sendError(res, error, "Ownership transfer failed."); }
-});
+app.post("/api/account/invitations/:ref/accept", teamInvitationUnavailable);
+app.post("/api/account/teams/:id/owner", teamOwnershipUnavailable);
 
 /* Payment checkout and webhook processing are quarantined until the trusted
  * account mapping, event handling and recovery paths have passed sandbox tests. */
@@ -1070,20 +897,7 @@ app.get("/api/account/teams", async (req, res) => {
   } catch (error) { sendError(res, error, "Team lookup unavailable."); }
 });
 
-app.post("/api/account/teams", async (req, res) => {
-  const name = String(req.body?.name ?? "").trim().slice(0, 100);
-  if (!name) return res.status(400).json({ error: "Team name must be 1-100 characters." });
-  try {
-    const planId = await planOfUser(req.devutils.user.id);
-    if (!planAllowsTeams(planId)) return res.status(403).json({ error: "Team workspaces require the team or enterprise plan." });
-    const t = await service.from("teams").insert({ name, owner_user_id: req.devutils.user.id }).select("id,name,created_at").single();
-    if (t.error) return sendError(res, t.error, "Team creation failed.");
-    const m = await service.from("team_members").insert({ team_id: t.data.id, user_id: req.devutils.user.id, role: "owner" });
-    if (m.error) { await service.from("teams").delete().eq("id", t.data.id); return sendError(res, m.error, "Team creation failed."); }
-    await audit(req.devutils.user.id, "team_created", { team_id: t.data.id });
-    res.json({ team: { ...t.data, role: "owner", memberCount: 1 } });
-  } catch (error) { sendError(res, error, "Team creation failed."); }
-});
+app.post("/api/account/teams", createTeam({ service, planOfUser, planAllowsTeams, audit, sendError }));
 
 /* p12b: member roster for the team management UI. Members-only;
    display names come from profiles (no emails in the roster, by design). */
@@ -1105,36 +919,7 @@ app.get("/api/account/teams/:id/members", async (req, res) => {
   } catch (error) { sendError(res, error, "Member list unavailable."); }
 });
 
-app.post("/api/account/teams/:id/members", async (req, res) => {
-  const teamId = String(req.params.id).slice(0, 64);
-  const email = String(req.body?.email ?? "").trim().slice(0, 254);
-  let userId = String(req.body?.userId ?? "").trim();
-  const role = ["admin", "member"].includes(req.body?.role) ? String(req.body.role) : "member";
-  if (email) {
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: "Enter a valid email address." });
-    const found = await service.rpc("find_user_by_email", { p_email: email });
-    if (found.error) return sendError(res, found.error, "Member lookup unavailable.");
-    userId = String(found.data ?? "").trim();
-    if (!userId) return res.status(404).json({ error: "No account with that email. Ask them to sign up first." });
-  }
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) return res.status(400).json({ error: "Provide the member's email address." });
-  try {
-    const me = await service.from("team_members").select("role").eq("team_id", teamId).eq("user_id", req.devutils.user.id).maybeSingle();
-    if (me.error) return sendError(res, me.error, "Member add failed.");
-    if (!me.data || !["owner", "admin"].includes(me.data.role)) return res.status(403).json({ error: "Only team owners and admins can add members." });
-    const planId = await planOfUser(req.devutils.user.id);
-    const count = await service.from("team_members").select("team_id", { count: "exact", head: true }).eq("team_id", teamId);
-    if (count.error) throw count.error;
-    if (!withinMemberLimit(planId, count.count ?? 0)) return res.status(429).json({ error: "This plan's team member limit has been reached." });
-    const target = await service.from("profiles").select("user_id").eq("user_id", userId).maybeSingle();
-    if (target.error) return sendError(res, target.error, "Member lookup unavailable.");
-    if (!target.data) return res.status(404).json({ error: "Unknown user." });
-    const ins = await service.from("team_members").insert({ team_id: teamId, user_id: userId, role });
-    if (ins.error) return sendError(res, ins.error, ins.error.code === "23505" ? "This user is already a member." : "Member add failed.");
-    await audit(req.devutils.user.id, "team_member_added", { team_id: teamId });
-    res.json({ ok: true });
-  } catch (error) { sendError(res, error, "Member add failed."); }
-});
+app.post("/api/account/teams/:id/members", createTeamMemberAdd({ service, planOfUser, withinMemberLimit, audit, sendError }));
 
 app.delete("/api/account/teams/:id/members/:userId", async (req, res) => {
   const teamId = String(req.params.id).slice(0, 64);
@@ -1245,26 +1030,7 @@ app.delete("/api/account/pinned/:id", async (req, res) => {
   if (r.error) return sendError(res, r.error, "Unpin failed.");
   res.json({ ok: true });
 });
-app.put("/api/account/pinned", async (req, res) => {
-  const toolIds = safePinnedToolIds(req.body?.toolIds);
-  if (!toolIds.length) return res.status(400).json({ error: "At least one tool ID is required." });
-  const db = userDb(req.devutils.access);
-  const previous = await db.from("pinned_tools").select("tool_id,sort_order,created_at");
-  if (previous.error) return sendError(res, previous.error, "Reorder failed.");
-  const rows = previous.data ?? [];
-  const byId = new Map(rows.map((row) => [row.tool_id, row]));
-  const ordered = toolIds.map((toolId, index) => ({ tool_id: toolId, sort_order: index, created_at: byId.get(toolId)?.created_at ?? new Date().toISOString() }));
-  const keep = rows.filter((row) => !toolIds.includes(row.tool_id)).map((row) => ({ tool_id: row.tool_id, sort_order: ordered.length + (row.sort_order ?? 0), created_at: row.created_at }));
-  const removed = await db.from("pinned_tools").delete().neq("tool_id", "");
-  if (removed.error) return sendError(res, removed.error, "Reorder failed.");
-  const inserted = await db.from("pinned_tools").insert([...ordered, ...keep].map((row) => ({ user_id: req.devutils.user.id, ...row })));
-  if (inserted.error) {
-    // Best-effort restore so a mid-reorder failure never silently drops pins.
-    await db.from("pinned_tools").insert(rows.map((row) => ({ user_id: req.devutils.user.id, tool_id: row.tool_id, sort_order: row.sort_order, created_at: row.created_at })));
-    return sendError(res, inserted.error, "Reorder failed.");
-  }
-  res.json({ ok: true });
-});
+app.put("/api/account/pinned", createPinnedReorder({ userDb }));
 
 app.get("/api/account/collections", async (req, res) => {
   const r = await userDb(req.devutils.access).from("collections").select("id,name,description,created_at,updated_at").order("updated_at", { ascending: false });

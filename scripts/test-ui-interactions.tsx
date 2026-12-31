@@ -101,7 +101,7 @@ try {
   assert.equal(modal.queryByRole("dialog"), null);
   assert.equal(document.activeElement, modalTrigger);
   cleanup();
-  const { AccountPage, ApiKeysSection, CollectionsSection, ProfileSection, WorkflowsSection } = await import("../src/pages/account");
+  const { AccountPage, ApiKeysSection, CollectionsSection, ProfileSection, WorkflowsSection, TeamsSection } = await import("../src/pages/account");
   const originalItems = platform.collections.items;
   let calls = 0;
   (platform.collections as any).items = async () => {
@@ -123,6 +123,66 @@ try {
     assert.ok(collections.getByRole("option", { name: "No matching tools" }));
   } finally {
     (platform.collections as any).items = originalItems;
+  }
+  cleanup();
+  const teamFetch = globalThis.fetch;
+  const teamWorkflowList = platform.workflows.list;
+  let failMembers = true;
+  let manager = false;
+  let failInvitations = false;
+  const fetchedPaths: string[] = [];
+  try {
+    (platform.workflows as any).list = async () => [];
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      const path = String(url); fetchedPaths.push(path);
+      if (path === "/api/auth/csrf") return new Response(JSON.stringify({ token: "team-fixture-csrf" }), { status: 200 });
+      if (path === "/api/account/teams" && init?.method === "POST") return new Response(JSON.stringify({ error: "Team creation could not be confirmed. Team reference: fixture-id. Check your teams and contact support before retrying; an incomplete team may exist." }), { status: 503 });
+      if ((path.endsWith("/members") && failMembers) || (path === "/api/account/teams/team-1/invitations" && failInvitations)) return new Response(JSON.stringify({ error: "unavailable" }), { status: 503 });
+      const payload: Record<string, unknown> = path === "/api/account/teams" ? { teams: [{ id: "team-1", name: "Example team", role: manager ? "owner" : "member", memberCount: 1 }] }
+        : path === "/api/account/teams/team-1/invitations" ? { invitations: [] }
+        : path === "/api/account/invitations" ? { invitations: manager ? [{ id: "invite-1", teamName: "Another team", role: "member" }] : [] }
+        : path.endsWith("/workflows") ? { workflows: [] }
+        : path.endsWith("/members") ? { members: [] }
+        : path.endsWith("/collections") ? { collections: [] } : {};
+      return new Response(JSON.stringify(payload), { status: 200 });
+    }) as typeof fetch;
+    const team = render(<TeamsSection user={{ id: "test-user", planId: "team" } as any} />);
+    await team.findByRole("alert");
+    assert.match(team.getByRole("alert").textContent!, /could not be loaded/i);
+    assert.equal(team.queryByText(/No teams yet/), null);
+    assert.equal(team.queryByText("None yet."), null);
+    failMembers = false;
+    fireEvent.click(team.getByRole("button", { name: "Retry loading teams" }));
+    await team.findByText("Example team");
+    assert.equal(fetchedPaths.includes("/api/account/teams/team-1/invitations"), false, "Members do not request manager-only invitations");
+    cleanup();
+    manager = true; failInvitations = true;
+    const owner = render(<TeamsSection user={{ id: "test-user", planId: "team" } as any} />);
+    await owner.findByRole("alert");
+    assert.equal(owner.queryByText("No pending invitations."), null, "A failed invitation request must not look empty");
+    failInvitations = false;
+    fireEvent.click(owner.getByRole("button", { name: "Retry loading teams" }));
+    await owner.findByText("Example team");
+    assert.ok(owner.getByText("Ownership transfer temporarily unavailable"));
+    assert.ok(owner.getByText("Acceptance temporarily unavailable"));
+    assert.match(owner.getByText(/Creating and accepting invitations is temporarily unavailable/).textContent!, /revoked/);
+    assert.equal(owner.queryByRole("button", { name: "Accept" }), null);
+    assert.equal(owner.queryByRole("button", { name: "Transfer" }), null);
+    assert.equal(owner.queryByRole("button", { name: "Invite" }), null);
+    fireEvent.change(owner.getByLabelText("New team name"), { target: { value: "Fixture team" } });
+    fireEvent.click(owner.getByRole("button", { name: "Create team" }));
+    await owner.findByText(/Team creation could not be confirmed/);
+    assert.equal((owner.getByLabelText("New team name") as HTMLInputElement).value, "Fixture team");
+    cleanup();
+    let resolveTeams!: (response: Response) => void;
+    globalThis.fetch = (async () => new Promise<Response>(resolve => { resolveTeams = resolve; })) as typeof fetch;
+    const pendingTeam = render(<TeamsSection user={{ id: "old-user", planId: "team" } as any} />);
+    await pendingTeam.findByRole("status");
+    pendingTeam.unmount();
+    await act(async () => { resolveTeams(new Response(JSON.stringify({ teams: [] }), { status: 200 })); });
+  } finally {
+    globalThis.fetch = teamFetch;
+    (platform.workflows as any).list = teamWorkflowList;
   }
   cleanup();
   const profile = render(<ProfileSection value={{ userId: "test-user", theme: "system" } as any} email="test@example.invalid" emailVerified={true} onSaved={async () => {}} />);
@@ -348,7 +408,116 @@ try {
     (platform.auth as any).subscribe = subscribe;
     cleanup();
   }
-  console.log("UI interactions passed: auth state, menus, dialogs, tabs, account loading, API-key feedback, workflows, API builder and deletion safeguards.");
+  const { SettingsSection } = await import("../src/pages/account");
+  const previousSession = platform.auth.getSession;
+  const previousUpdatePassword = platform.auth.updatePassword;
+  const previousSignOut = platform.auth.signOut;
+  const previousSubscribeForSettings = platform.auth.subscribe;
+  const enabledBeforeSettings = platform.auth.enabled;
+  let destination = "";
+  try {
+    (platform.auth as any).enabled = true;
+    (platform.auth as any).subscribe = (listener: (value: unknown) => void) => { listener({ id: "u", email: "u@example.invalid", emailVerified: true }); return () => {}; };
+    (platform.auth as any).getSession = async () => null;
+    (platform.auth as any).signOut = async () => { throw new Error("Could not confirm sign-out."); };
+    (platform.auth as any).updatePassword = async () => ({ allSessionsRevoked: false });
+    const settings = render(<PlatformAuthProvider><SettingsSection profile={null} onNav={(path) => { destination = path; }} /></PlatformAuthProvider>);
+    fireEvent.click(settings.getByRole("button", { name: "Revoke other sessions" }));
+    await settings.findByText("Could not confirm sign-out.");
+    fireEvent.change(settings.getByLabelText("New password"), { target: { value: "StrongPassword1!" } });
+    fireEvent.change(settings.getByLabelText("Confirm new password"), { target: { value: "StrongPassword1!" } });
+    fireEvent.click(settings.getByRole("button", { name: "Update password" }));
+    await waitFor(() => assert.equal(destination, "/login"));
+    cleanup();
+    // sessionStorage is intentionally absent in this jsdom global: the notice
+    // must survive navigation in memory, including StrictMode effects.
+    const login = render(<React.StrictMode><PlatformAuthProvider><AuthPage mode="login" onNav={() => {}} /></PlatformAuthProvider></React.StrictMode>);
+    await login.findByText(/sign-out of other sessions could not be confirmed/);
+  } finally {
+    (platform.auth as any).enabled = enabledBeforeSettings;
+    (platform.auth as any).subscribe = previousSubscribeForSettings;
+    (platform.auth as any).getSession = previousSession;
+    (platform.auth as any).updatePassword = previousUpdatePassword;
+    (platform.auth as any).signOut = previousSignOut;
+    cleanup();
+  }
+  const { LocalMergePanel } = await import("../src/pages/account");
+  const oldConfirmMerge = window.confirm;
+  const oldSubscribeMerge = platform.auth.subscribe;
+  let mergeCalls = 0;
+  let finishMerge!: (value: { favorites: number; recentTools: number; workflows: number; presets: number }) => void;
+  try {
+    (platform.auth as any).subscribe = (listener: (user: unknown) => void) => { listener({ id: "merge-user", email: "merge@example.invalid" }); return () => {}; };
+    const service = { preview: async () => ({ favorites: 1, recentTools: 0, workflows: 1, presets: 0 }), merge: (id: string) => { assert.equal(id, "merge-user"); mergeCalls++; return new Promise(resolve => { finishMerge = resolve; }); } };
+    window.confirm = () => false;
+    const mergeView = render(<PlatformAuthProvider><LocalMergePanel mergeService={service as any} /></PlatformAuthProvider>);
+    const button = await mergeView.findByRole("button", { name: "Review and merge into account" });
+    fireEvent.click(button); assert.equal(mergeCalls, 0);
+    window.confirm = () => true;
+    fireEvent.click(button); fireEvent.click(button);
+    assert.equal(mergeCalls, 1);
+    assert.equal((mergeView.getByRole("button", { name: "Merging…" }) as HTMLButtonElement).disabled, true);
+    await act(async () => finishMerge({ favorites: 1, recentTools: 0, workflows: 1, presets: 0 }));
+    assert.match(mergeView.getByRole("status").textContent!, /Local data remains/);
+  } finally {
+    window.confirm = oldConfirmMerge;
+    (platform.auth as any).subscribe = oldSubscribeMerge;
+    cleanup();
+  }
+  const { PinnedToolsPanel } = await import("../src/pages/account");
+  const originalReorder = platform.pinned.reorder;
+  let rejectReorder!: (cause: Error) => void;
+  let reorderCalls = 0, refreshCalls = 0;
+  try {
+    (platform.pinned as any).reorder = () => { reorderCalls++; return new Promise((_resolve, reject) => { rejectReorder = reject; }); };
+    const pins = render(<PinnedToolsPanel pinned={[{ toolId: "json", sortOrder: 0 }, { toolId: "regex", sortOrder: 1 }] as any} onNav={() => {}} onReload={async () => { refreshCalls++; }} />);
+    const down = pins.getByRole("button", { name: "Move JSON Toolkit down" });
+    fireEvent.click(down); fireEvent.click(down);
+    assert.equal(reorderCalls, 1);
+    assert.equal((down as HTMLButtonElement).disabled, true);
+    await act(async () => rejectReorder(new Error("network unavailable")));
+    await pins.findByRole("alert");
+    assert.match(pins.getByRole("alert").textContent!, /Refresh the list/);
+    fireEvent.click(pins.getByRole("button", { name: "Refresh pins" }));
+    await waitFor(() => assert.equal(refreshCalls, 1));
+  } finally {
+    (platform.pinned as any).reorder = originalReorder;
+    cleanup();
+  }
+  const { PresetControl } = await import("../src/components/presets");
+  const previousPresetSubscribe = platform.presets.subscribe;
+  const previousPresetSave = platform.presets.save;
+  try {
+    (platform.presets as any).subscribe = (listener: (items: unknown[]) => void) => { listener([]); return () => {}; };
+    (platform.presets as any).save = async () => { throw new Error("Account changed during the operation; refresh and check the result."); };
+    const presetView = render(<PresetControl toolId="json" config={{}} onApply={() => {}} />);
+    fireEvent.change(presetView.getByPlaceholderText("Preset name"), { target: { value: "My preset" } });
+    fireEvent.click(presetView.getByRole("button", { name: "Save" }));
+    await presetView.findByRole("alert");
+    assert.equal((presetView.getByPlaceholderText("Preset name") as HTMLInputElement).value, "My preset");
+    assert.match(presetView.getByRole("alert").textContent!, /Account changed/);
+  } finally {
+    (platform.presets as any).subscribe = previousPresetSubscribe;
+    (platform.presets as any).save = previousPresetSave;
+    cleanup();
+  }
+  const { useFavorites } = await import("../src/components/ui");
+  const oldToggle = platform.favorites.toggle;
+  let saveFailure = "";
+  const listenFailure = (event: Event) => { saveFailure = (event as CustomEvent<string>).detail; };
+  window.addEventListener("du:save-error", listenFailure);
+  try {
+    (platform.favorites as any).toggle = async () => { throw new Error("Favorite failed"); };
+    function FavoriteHarness() { const favorite = useFavorites(); return <button onClick={() => favorite.toggle("json")}>Favorite</button>; }
+    const view = render(<FavoriteHarness />);
+    fireEvent.click(view.getByRole("button", { name: "Favorite" }));
+    await waitFor(() => assert.equal(saveFailure, "Favorite failed"));
+  } finally {
+    (platform.favorites as any).toggle = oldToggle;
+    window.removeEventListener("du:save-error", listenFailure);
+    cleanup();
+  }
+  console.log("UI interactions passed: auth state, menus, dialogs, account loading, saved-data errors, workflows and API builder.");
 } finally {
   (platform.auth as any).subscribe = subscribe;
   cleanup();

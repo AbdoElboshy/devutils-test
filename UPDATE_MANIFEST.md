@@ -1,5 +1,82 @@
 # Update Manifest — corrected release candidate
 
+## Team creation uncertainty and button labels — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/pages/account.tsx`, `src/components/ui.tsx`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`. Added: `server/team-create.mjs`, `scripts/test-team-create.mjs`. No schema or dependency changes; deploy server and client together.
+- Team creation no longer deletes a newly created team when owner membership insertion fails or its result is uncertain. It reports uncertainty, gives a team reference when available, and advises checking and contacting support before retrying. Successful creation is not reported as failed solely on an audit exception. **This is not an atomic fix:** it can leave a team without owner membership, invisible to the normal roster; recovery requires investigation, not blind retry or deletion.
+- Team-name input and create button have accessible names; the shared Btn component now forwards explicitly supplied `aria-label`, including the existing shared-workflow delete label and the new shared-collection delete label.
+- Tests inject mocked plans, repositories, transport and audit failures and verify the UI warning. Synthetic Chromium smoke passed 72 route/viewport/theme combinations and limited axe checks on four routes; it does not include a team journey. No provider, real-account, concurrency or recovery test was performed. Team functionality remains unverified and should not be enabled on this basis. Not deployed.
+
+
+## Team member and invitation lookup hardening — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `UPDATE_MANIFEST.md`. Added: `server/team-member-add.mjs`, `server/team-invitations-list.mjs`, `scripts/test-team-member-add.mjs`, `scripts/test-team-invitations-list.mjs`. No schema or dependency changes.
+- Direct member add now checks team management permissions before looking up an email; only owners can add admins, and capacity is checked against the team owner's plan rather than the acting admin's. Duplicates return 409; uncertain insertion results tell users to inspect the roster. Successful inserts are not misreported as failed solely because a later audit call fails. This is an API behavior change for admins adding admins or having a different plan from the owner.
+- Invitation lookup no longer silently converts provider, roster, or team lookup failures into an empty invitation list. Team invitation creation and acceptance remain quarantined.
+- Capacity checks and insert are still separate, non-atomic operations: concurrent additions can exceed the limit. Existing already-dispatched requests cannot be canceled, and member creation has no consent workflow. Mock HTTP tests do not prove real authentication, PostgREST behavior, RLS, provider isolation or concurrency. Teams remain unverified; no deployment made.
+
+
+## Team invitation and ownership quarantine — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/pages/account.tsx`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`. Added: `server/team-changes-unavailable.mjs`, `scripts/test-team-changes-unavailable.mjs`. No schema, dependency or environment changes. Deploy client and server together.
+- Deliberate availability change: authenticated invitation creation, invitation acceptance and ownership transfers now return 503 without database writes. Existing invitations are not modified; they cannot be accepted while quarantined, can expire, and managers can still list or revoke them. The UI states the unavailable actions and no longer offers their controls. Already dispatched requests from an old server cannot be canceled. Existing team data is not repaired by this change.
+- This is containment, not a transactional implementation or team launch approval. Re-enabling requires independently reviewed atomic database transitions with appropriate locking, authorization, invitation validity, capacity, concurrency and failure/recovery tests against real isolated Supabase accounts. Other team operations still require review, including direct membership and concurrent limits. The legacy `scripts/smoke-api-v1.mjs` expects these operations to succeed and is outdated; it also mutates accounts and must not be run against production.
+- HTTP tests exercise the unavailable handlers and fixture auth middleware; React tests cover unavailable controls. They do not exercise the real production middleware, provider, cross-account RLS or live concurrency. Not deployed.
+
+
+## Team load errors — 2026-12-02
+
+- Modified: `src/pages/account.tsx`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`. No API, schema or dependency changes.
+- Team view now waits for the required lists, reports a failed load with a retry rather than displaying failed requests as empty data, and hides team actions until loading succeeds. Manager-only invitation lists are not requested for ordinary members. A failed refresh warns that a previous action may have completed. Stale observed loads cannot update the unmounted view or dispatch follow-up collection-item requests.
+- UI tests use mocked fetch and repositories to check failure, retry, member permissions for invitation-list loading, and unmount with a request pending. They do not prove real account-switch or backend authorization behavior. Existing in-flight requests cannot be canceled by this guard. Team features remain unverified and should not be enabled on this basis.
+
+
+## Team copy safety candidate — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/pages/account.tsx`, `UPDATE_MANIFEST.md`. Added: `server/team-collection-copy.mjs`, `src/platform/team-workflow-copy.ts`, `scripts/test-team-collection-copy.mjs`, `scripts/test-team-workflow-copy.ts`. No schema or dependency changes. Deploy server and client together.
+- Collection copy no longer clears existing personal collection items; an existing copy name is refused and partial or uncertain outcomes are reported. The UI explains retry considerations. Concurrent same-name exclusion depends on the actual database uniqueness constraint and requires real PostgREST testing.
+- Workflow copies use freshly generated IDs and account-scoped repositories rather than intentionally upserting the shared ID. Existing saves remain upserts, not atomic create-only operations; a pre-read cannot exclude concurrent ID collisions. Team deletion, leaving and shared-workflow deletion now require confirmation. Duplicate actions and observed account changes are guarded, but requests already dispatched can finish.
+- Tests are mocked, not real authentication, RLS, concurrency, provider or full team-journey tests. Ownership transfer and invitation acceptance remain multi-step and non-atomic; team load errors may still appear as empty lists. Do not enable teams based on this change. Not deployed.
+
+
+
+## Safer local-to-account merge — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `src/platform/account-sync.ts`, `src/platform/index.ts`, `src/pages/account.tsx`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`. Added: `scripts/test-local-merge.ts`. No deleted files, dependencies, schema, API or environment changes.
+- Merge now requires account-specific confirmation, blocks duplicate clicks, creates new workflow/preset IDs, remaps workflow favorites to copies, deduplicates repeated favorites/recent tools, and reports processed counts and uncertain partial outcomes. Local data is not deleted. Repeated merges can create additional copies and recent timestamps may change.
+- The service observes auth identity/revision before and after each asynchronous operation, preventing later writes when it has observed an account switch. It cannot cancel an already dispatched request or guarantee detection of an unobserved cross-tab cookie change; real multi-account authorization remains essential. Copy IDs are checked against pre-read IDs but underlying upserts are not atomic create-only operations. Merge uses the previously added `/api/account/favorites/ensure` endpoint, so server and client must be deployed together.
+- Mocked tests cover session changes, partial results, mapped references, duplicates and confirmation/duplicate-click behavior. Real accounts, multi-tab races, Supabase/RLS, full recovery and transactionality are not established. No production changes.
+
+
+## Pinned-tool reorder candidate — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `scripts/test-ui-interactions.tsx`, `server/index.mjs`, `src/pages/account.tsx`, `UPDATE_MANIFEST.md`. Added: `server/pinned-reorder.mjs`, `scripts/test-pinned-reorder-http.mjs`, `scripts/test-pinned-reorder-sql.mjs`, `docs/security/pinned-reorder-candidate.sql`, `docs/security/PINNED_REORDER_CANDIDATE.md`. No deleted files or dependency changes.
+- Replaces the gateway delete/reinsert reorder with a fail-closed call to a separately installed versioned RPC. The candidate SQL is SECURITY INVOKER, filters by `auth.uid()`, updates existing rows in one statement and does not delete/insert pins. The UI blocks duplicate reorder actions and offers refresh on uncertain outcomes. Pin and unpin endpoints are unchanged.
+- IMPORTANT: SQL is only a candidate and has NOT been applied. Without it, this branch's reorder route returns an error; no unsafe fallback. Installing it is a shared-database change requiring independent schema/RLS/grant review, isolated real Supabase testing, explicit approval and a coordinated rollout. Existing already-dispatched operations and simultaneous pin/unpin remain concurrency considerations; do not claim full serialization.
+- Tests: synthetic PGlite RLS, validation, other-account isolation and rollback on injected update failure; mocked HTTP success, invalid input, missing RPC and uncertain transport; React interaction tests. Not a real provider, real two-account, PostgREST, backup/restore or concurrency test. Production unchanged.
+
+
+## Safer account import — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/pages/account.tsx`, `src/platform/account-sync.ts`, `src/platform/adaptive-repositories.ts`, `src/platform/contracts.ts`, `src/platform/http-repositories.ts`, `src/platform/local-repositories.ts`, `scripts/test-account-scope.ts`, `UPDATE_MANIFEST.md`. Added: `server/favorite-ensure.mjs`, `src/platform/account-portability.ts`, `scripts/test-favorite-ensure.mjs`, `scripts/test-account-import.ts`. No deleted files, dependency, schema or environment changes. New authenticated server endpoint: `POST /api/account/favorites/ensure`; deploy server and client together.
+- Account import now checks the entire versioned file and size before writes, requires confirmation, creates workflows/presets as new IDs and remaps references to workflow copies, avoids duplicate favorites/pins, skips collections with existing names, and reports partial completion without automatic retries or rollback. Existing collection content is not replaced. Account changes stop subsequent operations; an already-dispatched request may still complete. Export warns that saved configuration may contain sensitive information.
+- Favorite insertion for imports and local merge uses an idempotent insert with the existing `(user_id,kind,target_id)` uniqueness constraint instead of a toggle that could remove an existing favorite. Workflow/preset copy IDs are checked against a pre-read and use browser UUIDs, but the backing upsert is not an atomic create-only endpoint; concurrent writes and UUID collisions are not formally excluded.
+- CI adds mocked repository/import and fake database HTTP tests. These do not exercise real Supabase RLS, PostgREST upsert privileges, concurrent real accounts, or complete data restoration; validate against disposable accounts and preserve backups before release. Import is not transactional. Not deployed.
+
+
+## Session revocation and password-change outcomes — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/platform/contracts.ts`, `src/platform/auth.ts`, `src/pages/auth.tsx`, `src/pages/account.tsx`, `src/components/chrome.tsx`, `src/components/ui.tsx`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`. Added: `server/auth-session-actions.mjs`, `src/platform/auth-notice.ts`, `scripts/test-auth-session-actions.mjs`. No deleted files, dependencies, database schema or environment changes. The password endpoint now returns `allSessionsRevoked` in addition to its existing fields; deploy server and client together.
+- Logout checks Supabase `setSession` and `signOut` error results instead of reporting success when the provider reports failure. After a confirmed password change the gateway returns a partial result if global sign-out cannot be confirmed, clears this browser's session cookies, and avoids incorrectly reporting that the password change failed. Login shows the warning even when sessionStorage is blocked. Sign-out UI errors are surfaced and messages acknowledge existing access tokens may remain valid until expiry.
+- Local HTTP tests inject a fake auth provider and cover successful/failed logout, password update, failed global sign-out and audit errors. React tests cover warning display and storage fallback. Existing authentication middleware, real Supabase semantics, actual multi-device session invalidation and delivery remain unverified by these mocks; perform controlled real-account testing before production release. Not deployed.
+
+
+## Account-switch stale response protection — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `src/App.tsx`, `src/components/presets.tsx`, `src/components/ui.tsx`, `src/pages/account.tsx`, `src/pages/workflows.tsx`, `src/platform/adaptive-repositories.ts`, `src/platform/http-repositories.ts`, `src/platform/http.ts`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`. Added: `scripts/test-account-scope.ts`. No deleted files, dependency, database, server API or environment changes.
+- Adaptive subscriptions now ignore callbacks from superseded bindings; favorites, recents, workflows, presets, pins and collections check account scope around mutations and refreshes. Dispatch is rechecked after CSRF initialization and before a retry. A change detected after a request was sent reports an uncertain result rather than claiming it failed or retrying automatically. Favorite/pin and preset failures now reach accessible UI feedback.
+- Added mocked-HTTP tests for six repository types, delayed responses, pending CSRF, account changes before refresh and stale source callbacks; included in CI. Browser smoke uses synthetic accounts. These client guards are not a substitute for server authorization, cannot cancel an already-dispatched operation, and do not prove isolation or cross-tab timing with real provider sessions. Two-account live tests remain required. Not deployed.
+
 
 ## Authentication state correctness — 2026-12-02
 

@@ -2,14 +2,17 @@ import { useCallback, useEffect, useState, type ReactNode, useRef } from "react"
 import { AlertTriangle, Bookmark, Download, FolderOpen, Gauge, KeyRound, LogOut, Pin, Settings, Shield, Star, Trash2, Upload, UserRound, Users, Workflow as WorkflowIcon , Loader2, Camera} from "lucide-react";
 import { platform, type ApiKeyMetadata, type AuditLog, type Collection, type CollectionItem, type Favorite, type PinnedTool, type Profile, type SavedPreset, type SavedWorkflow, type UsageSummary, type User } from "../platform";
 import { useAuth } from "../platform/auth-context";
+import { setAuthNotice } from "../platform/auth-notice";
 import { TOOL_MAP, type Tool } from "../lib/registry";
 import { WORKFLOW_TEMPLATES } from "../data/workflows";
 import { INTEGRATIONS } from "../data/integrations";
-import { Btn, Check, ErrorCallout, Field, Panel, Select, Stat, TextInput, setThemePreference } from "../components/ui";
+import { Btn, Check, ErrorCallout, Field, Panel, Select, Stat, TextInput, setThemePreference, reportSaveError } from "../components/ui";
 import { AccountUnavailable } from "./auth";
 import { cn } from "../utils/cn";
 import { getPrivacyPreferences, setPrivacyPreferences } from "../platform/privacy";
 import { apiFetch } from "../platform/http";
+import { importAccountExport, parseAccountExport } from "../platform/account-portability";
+import { copyTeamWorkflow } from "../platform/team-workflow-copy";
 
 export type AccountSection = "dashboard" | "profile" | "favorites" | "workflows" | "presets" | "api-keys" | "usage" | "billing" | "security" | "settings" | "collections" | "teams";
 
@@ -102,7 +105,7 @@ if (!auth.enabled) return <AccountUnavailable onNav={onNav} />;
     <div className="mx-auto w-full max-w-6xl px-4 pb-20 pt-7 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><p className="text-[12px] font-bold uppercase tracking-wide text-emerald-600">Account</p><h1 className="mt-1 text-2xl font-extrabold tracking-tight">{sections.find((item) => item.id === section)?.label ?? section.replace(/-/g, " ")}</h1></div>
-        <div className="flex items-center gap-2"><span className="hidden text-right sm:block"><span className="block text-[12.5px] font-semibold">{auth.user.displayName || auth.user.email}</span></span><Btn variant="ghost" onClick={() => { void auth.signOut().then(() => onNav("/")); }}><LogOut size={14} /> Sign out</Btn></div>
+        <div className="flex items-center gap-2"><span className="hidden text-right sm:block"><span className="block text-[12.5px] font-semibold">{auth.user.displayName || auth.user.email}</span></span><Btn variant="ghost" onClick={() => { void auth.signOut().then(() => onNav("/")).catch(reportSaveError); }}><LogOut size={14} /> Sign out</Btn></div>
       </div>
       <div className="mt-5 grid gap-5 lg:grid-cols-[190px_1fr]">
         <nav className="flex gap-1 overflow-x-auto pb-1 lg:block lg:space-y-1" aria-label="Account navigation">
@@ -126,7 +129,7 @@ if (!auth.enabled) return <AccountUnavailable onNav={onNav} />;
               {section === "api-keys" && <ApiKeysSection userId={auth.user.id} keys={keys} onChanged={refreshKeys} />}
               {section === "usage" && <UsageSection usage={usage} user={auth.user} />}
               {section === "billing" && <BillingSection />}
-              {section === "teams" && <TeamsSection user={auth.user} />}
+              {section === "teams" && <TeamsSection key={auth.user.id} user={auth.user} />}
               {(section === "security" || section === "settings") && <SettingsSection profile={profile} onNav={onNav} />}
             </>
           )}
@@ -152,20 +155,24 @@ function DashboardSection({ name, favorites, workflows, presets, recent, pinned,
   </div>;
 }
 
-function PinnedToolsPanel({ pinned, onNav, onReload }: { pinned: PinnedTool[]; onNav: (route: string) => void; onReload: () => Promise<void> }) {
+export function PinnedToolsPanel({ pinned, onNav, onReload }: { pinned: PinnedTool[]; onNav: (route: string) => void; onReload: () => Promise<void> }) {
   const [toolId, setToolId] = useState("");
   const [message, setMessage] = useState("");
+  const [moving, setMoving] = useState(false);
+  const movingRef = useRef(false);
   const entries: Array<{ tool: Tool; sortOrder: number }> = [];
   pinned.forEach((item) => { const tool = TOOL_MAP[item.toolId]; if (tool) entries.push({ tool, sortOrder: item.sortOrder }); });
   entries.sort((a, b) => a.sortOrder - b.sortOrder);
   const ids = entries.map((entry) => entry.tool.id);
   const move = async (index: number, delta: number) => {
     const target = index + delta;
-    if (target < 0 || target >= ids.length) return;
+    if (movingRef.current || target < 0 || target >= ids.length) return;
     const next = ids.slice();
     [next[index], next[target]] = [next[target], next[index]];
-    await platform.pinned.reorder(next);
-    await onReload();
+    movingRef.current = true; setMoving(true);
+    try { await platform.pinned.reorder(next); await onReload(); setMessage(""); }
+    catch { setMessage("Could not confirm the new order. Refresh the list before trying again."); }
+    finally { movingRef.current = false; setMoving(false); }
   };
   const pin = async () => {
     if (!toolId) { setMessage("Choose a tool to pin."); return; }
@@ -185,9 +192,9 @@ function PinnedToolsPanel({ pinned, onNav, onReload }: { pinned: PinnedTool[]; o
           <div key={entry.tool.id} className="flex items-center justify-between gap-2 border-b border-zinc-100 py-2 text-[13px] font-medium last:border-0 dark:border-zinc-800">
             <button type="button" onClick={() => onNav(entry.tool.route)} className="text-left hover:text-emerald-700 dark:hover:text-emerald-300">{entry.tool.name}</button>
             <span className="flex items-center gap-1">
-              <button type="button" aria-label={"Move " + entry.tool.name + " up"} disabled={index === 0} onClick={() => { void move(index, -1); }} className="rounded-md px-1.5 py-0.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30 dark:hover:bg-zinc-900">&uarr;</button>
-              <button type="button" aria-label={"Move " + entry.tool.name + " down"} disabled={index === entries.length - 1} onClick={() => { void move(index, 1); }} className="rounded-md px-1.5 py-0.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30 dark:hover:bg-zinc-900">&darr;</button>
-              <button type="button" aria-label={"Unpin " + entry.tool.name} onClick={() => { void unpin(entry.tool.id); }} className="rounded-md px-1.5 py-0.5 text-zinc-400 hover:text-red-600">&#10005;</button>
+              <button type="button" aria-label={"Move " + entry.tool.name + " up"} disabled={moving || index === 0} onClick={() => { void move(index, -1); }} className="rounded-md px-1.5 py-0.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30 dark:hover:bg-zinc-900">&uarr;</button>
+              <button type="button" aria-label={"Move " + entry.tool.name + " down"} disabled={moving || index === entries.length - 1} onClick={() => { void move(index, 1); }} className="rounded-md px-1.5 py-0.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30 dark:hover:bg-zinc-900">&darr;</button>
+              <button type="button" aria-label={"Unpin " + entry.tool.name} disabled={moving} onClick={() => { void unpin(entry.tool.id); }} className="rounded-md px-1.5 py-0.5 text-zinc-400 hover:text-red-600">&#10005;</button>
             </span>
           </div>
         ))}
@@ -197,9 +204,9 @@ function PinnedToolsPanel({ pinned, onNav, onReload }: { pinned: PinnedTool[]; o
           <option value="">Choose a tool&hellip;</option>
           {Object.values(TOOL_MAP).map((tool) => <option key={tool.id} value={tool.id}>{tool.name}</option>)}
         </Select>
-        <Btn onClick={() => { void pin(); }} disabled={!toolId}><Pin size={13} /> Pin tool</Btn>
+        <Btn onClick={() => { void pin(); }} disabled={moving || !toolId}><Pin size={13} /> Pin tool</Btn>
       </div>
-      {message && <p className="mt-2 text-[12px] text-red-600">{message}</p>}
+      {message && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-red-600 dark:text-red-300"><span>{message}</span><button type="button" className="font-semibold underline" onClick={() => { void onReload().then(() => setMessage("")).catch(() => setMessage("Could not refresh pins. Try again.")); }}>Refresh pins</button></div>}
     </Panel>
   );
 }
@@ -333,12 +340,30 @@ function AccountBlock({ title, empty, children }: { title: string; empty: string
   return <Panel className="p-4"><h3 className="text-[13px] font-bold">{title}</h3><div className="mt-2">{hasChildren ? children : <p className="rounded-lg border border-dashed border-zinc-300 p-4 text-center text-[12.5px] text-zinc-500 dark:border-zinc-700">{empty}</p>}</div></Panel>;
 }
 
-function LocalMergePanel() {
+export function LocalMergePanel({ mergeService = platform.merge }: { mergeService?: typeof platform.merge }) {
+  const auth = useAuth();
   const [preview, setPreview] = useState<{ favorites: number; recentTools: number; workflows: number; presets: number } | null>(null);
   const [message, setMessage] = useState("");
-  useEffect(() => { void platform.merge?.preview().then(setPreview); }, []);
-  if (!preview || preview.favorites + preview.recentTools + preview.workflows + preview.presets === 0) return null;
-  return <Panel className="mt-4 p-4"><h3 className="text-[13px] font-bold">Local data found on this device</h3><p className="mt-1 text-[12.5px] text-zinc-500">{preview.favorites} favorites · {preview.recentTools} recent tools · {preview.workflows} workflows · {preview.presets} presets. Merge is additive and never overwrites cloud records.</p><Btn className="mt-3" onClick={() => { void platform.merge?.merge().then((count) => setMessage(`Merged ${count.favorites + count.recentTools + count.workflows + count.presets} local records.`)).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Merge failed.")); }}>Review and merge into account</Btn>{message && <p className="mt-2 text-[12px] text-emerald-600">{message}</p>}</Panel>;
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  useEffect(() => {
+    let active = true;
+    void mergeService?.preview().then((value) => { if (active) setPreview(value); }).catch(() => { if (active) setMessage("Could not inspect local data."); });
+    return () => { active = false; };
+  }, [mergeService]);
+  if (!preview && !message) return null;
+  if (preview && preview.favorites + preview.recentTools + preview.workflows + preview.presets === 0 && !message) return null;
+  const merge = async () => {
+    if (!auth.user || !mergeService || busyRef.current) return;
+    if (!window.confirm(`Copy local data into ${auth.user.email || "the current account"}? Workflows and presets become new copies, recent timestamps may change, and this process cannot automatically roll back if it stops.`)) return;
+    busyRef.current = true; setBusy(true); setMessage("");
+    try {
+      const count = await mergeService.merge(auth.user.id);
+      setMessage(`Processed ${count.favorites} favorites, ${count.recentTools} recent tools, ${count.workflows} workflow copies and ${count.presets} preset copies. Refresh the dashboard to see changes. Local data remains on this device.`);
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Merge could not be confirmed; inspect the account before retrying."); }
+    finally { busyRef.current = false; setBusy(false); }
+  };
+  return <Panel className="mt-4 p-4"><h3 className="text-[13px] font-bold">Local data found on this device</h3>{preview && <p className="mt-1 text-[12.5px] text-zinc-500">{preview.favorites} favorites · {preview.recentTools} recent tools · {preview.workflows} workflows · {preview.presets} presets. Workflows and presets are copied with new IDs; repeated merges can create additional copies. Recent tool timestamps can change.</p>}<Btn className="mt-3" disabled={!preview || busy} onClick={() => { void merge(); }}>{busy ? "Merging…" : "Review and merge into account"}</Btn>{message && <p role="status" className="mt-2 text-[12px] text-zinc-700 dark:text-zinc-300">{message}</p>}</Panel>;
 }
 
 export function ProfileSection({ value, email, emailVerified: _emailVerified, onSaved }: { value: Profile; email: string; emailVerified: boolean; onSaved: () => Promise<void> }) {
@@ -476,7 +501,7 @@ function UsageSection({ usage, user }: { usage: UsageSummary; user: User }) {
 }
 
 type TeamRow = { id: string; name: string; created_at: string; role: "owner" | "admin" | "member"; memberCount: number };
-type TeamWorkflowRow = { id: string; name: string; description: string; steps: Array<{ id: string; operationId: string; label?: string }>; updated_at: string };
+type TeamWorkflowRow = { id: string; name: string; description: string; steps: Array<{ id: string; operationId: string; label?: string; config?: Record<string, boolean | number | string> }>; updated_at: string };
 type TeamMemberRow = { userId: string; role: "owner" | "admin" | "member"; displayName: string | null };
 type TeamCollectionRow = { id: string; name: string; description: string; updated_at: string };
 type TeamCollectionItemRow = { collection_id: string; kind: string; target_id: string; sort_order: number };
@@ -514,7 +539,7 @@ function TeamWorkflowRunBox({ teamId, wfId }: { teamId: string; wfId: string }) 
   );
 }
 
-function TeamsSection({ user }: { user: User }) {
+export function TeamsSection({ user }: { user: User }) {
   const [teams, setTeams] = useState<TeamRow[]>([]);
   const [name, setName] = useState("");
   const [memberEmail, setMemberEmail] = useState("");
@@ -528,76 +553,89 @@ function TeamsSection({ user }: { user: User }) {
   const [colName, setColName] = useState("");
   const [teamInvites, setTeamInvites] = useState<Record<string, TeamInvitationRow[]>>({});
   const [myInvites, setMyInvites] = useState<MyInvitationRow[]>([]);
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState("member");
-  const [transferId, setTransferId] = useState("");
   const [shareId, setShareId] = useState("");
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const activeRef = useRef(false);
   const [error, setError] = useState("");
+  useEffect(() => { activeRef.current = true; return () => { activeRef.current = false; }; }, []);
+  const checkTeamScope = () => { if (!activeRef.current) throw new Error("Account changed. Check your account before retrying."); };
   const enabled = platform.capabilities.hasFeature(user, "team_workspaces");
   const memberLimit = platform.capabilities.getLimit(user, "team_members");
 
-const load = useCallback(async () => {
+  const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "failed">("loading");
+  const loadRevision = useRef(0);
+  const load = useCallback(async () => {
+    const revision = ++loadRevision.current;
+    const isCurrent = () => activeRef.current && revision === loadRevision.current;
+    const checkCurrent = () => { if (!isCurrent()) throw new Error("Team load is no longer current."); };
+    const array = <T,>(value: T[] | undefined): T[] => {
+      if (!Array.isArray(value)) throw new Error("Invalid team data.");
+      return value;
+    };
+    setLoadStatus("loading");
     try {
       const data = await apiFetch<{ teams: TeamRow[] }>("/api/account/teams");
-      const list = data.teams ?? [];
+      checkCurrent();
+      const list = array(data.teams);
+      const [teamData, mineInv, mine] = await Promise.all([
+        Promise.all(list.map(async (team) => {
+          const base = `/api/account/teams/${encodeURIComponent(team.id)}`;
+          const [workflows, members, collections, invitations] = await Promise.all([
+            apiFetch<{ workflows: TeamWorkflowRow[] }>(`${base}/workflows`),
+            apiFetch<{ members: TeamMemberRow[] }>(`${base}/members`),
+            apiFetch<{ collections: TeamCollectionRow[] }>(`${base}/collections`),
+            team.role === "member" ? Promise.resolve({ invitations: [] as TeamInvitationRow[] }) : apiFetch<{ invitations: TeamInvitationRow[] }>(`${base}/invitations`),
+          ]);
+          checkCurrent();
+          const cols = array(collections.collections);
+          const items = await Promise.all(cols.map(async col => [
+            `${team.id}/${col.id}`,
+            array((await apiFetch<{ items: TeamCollectionItemRow[] }>(`${base}/collections/${encodeURIComponent(col.id)}/items`)).items),
+          ] as const));
+          return { id: team.id, workflows: array(workflows.workflows), members: array(members.members), collections: cols, invitations: array(invitations.invitations), items };
+        })),
+        apiFetch<{ invitations: MyInvitationRow[] }>("/api/account/invitations"),
+        platform.workflows.list(),
+      ]);
+      checkCurrent();
+      const invitations = array(mineInv.invitations);
+      const workflows = array(mine);
       setTeams(list);
-      const entries = await Promise.all(list.map(async (team) => {
-        try { return [team.id, (await apiFetch<{ workflows: TeamWorkflowRow[] }>(`/api/account/teams/${team.id}/workflows`)).workflows ?? []] as const; }
-        catch { return [team.id, []] as const; }
-      }));
-      setTeamWfs(Object.fromEntries(entries));
-      const memberEntries = await Promise.all(list.map(async (team) => {
-        try { return [team.id, (await apiFetch<{ members: TeamMemberRow[] }>(`/api/account/teams/${team.id}/members`)).members ?? []] as const; }
-        catch { return [team.id, []] as const; }
-      }));
-      setTeamMembers(Object.fromEntries(memberEntries));
-      const colList: [string, TeamCollectionRow[]][] = [];
-      const colItems: [string, TeamCollectionItemRow[]][] = [];
-      await Promise.all(list.map(async (team) => {
-        try {
-          const colData = await apiFetch<{ collections: TeamCollectionRow[] }>(`/api/account/teams/${team.id}/collections`);
-          colList.push([team.id, colData.collections ?? []]);
-          await Promise.all((colData.collections ?? []).map(async (col) => {
-            try { colItems.push([`${team.id}/${col.id}`, (await apiFetch<{ items: TeamCollectionItemRow[] }>(`/api/account/teams/${team.id}/collections/${col.id}/items`)).items ?? []]); }
-            catch { colItems.push([`${team.id}/${col.id}`, []]); }
-          }));
-        } catch { /* collections unavailable for this team */ }
-      }));
-      setTeamCols(Object.fromEntries(colList));
-      setTeamColItems(Object.fromEntries(colItems));
-      const invList: [string, TeamInvitationRow[]][] = [];
-      await Promise.all(list.map(async (team) => {
-        try { invList.push([team.id, (await apiFetch<{ invitations: TeamInvitationRow[] }>(`/api/account/teams/${team.id}/invitations`)).invitations ?? []]); }
-        catch { /* not a manager of this team */ }
-      }));
-      setTeamInvites(Object.fromEntries(invList));
-      try { const mineInv = await apiFetch<{ invitations: MyInvitationRow[] }>("/api/account/invitations"); setMyInvites(mineInv.invitations ?? []); } catch { setMyInvites([]); }
-      try { const mine = await apiFetch<SavedWorkflow[]>("/api/account/workflows"); setMyWorkflows(Array.isArray(mine) ? mine : []); }
-      catch { setMyWorkflows([]); }
+      setTeamWfs(Object.fromEntries(teamData.map(t => [t.id, t.workflows])));
+      setTeamMembers(Object.fromEntries(teamData.map(t => [t.id, t.members])));
+      setTeamCols(Object.fromEntries(teamData.map(t => [t.id, t.collections])));
+      setTeamInvites(Object.fromEntries(teamData.map(t => [t.id, t.invitations])));
+      setTeamColItems(Object.fromEntries(teamData.flatMap(t => t.items)));
+      setMyInvites(invitations);
+      setMyWorkflows(workflows);
+      setLoadStatus("ready");
+    } catch {
+      if (isCurrent()) setLoadStatus("failed");
     }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load teams."); }
   }, []);
 
 useEffect(() => { if (enabled) void load(); }, [enabled, load]);
 
 async function act(request: () => Promise<unknown>) {
-    setBusy(true); setError("");
-    try { await request(); await load(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Request failed."); }
-    finally { setBusy(false); }
+    if (busyRef.current || loadStatus !== "ready") return;
+    busyRef.current = true; setBusy(true); setError("");
+    try { checkTeamScope(); await request(); checkTeamScope(); await load(); }
+    catch (cause) { if (activeRef.current) setError(cause instanceof Error ? cause.message : "Could not confirm the request. Check the current state before retrying."); }
+    finally { busyRef.current = false; if (activeRef.current) setBusy(false); }
   }
 
 if (!enabled) return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</h2><p className="mt-3 rounded-xl border border-dashed border-zinc-300 p-4 text-[13px] leading-relaxed text-zinc-500 dark:border-zinc-700">Team workspaces are not currently available for this account.</p></Panel>;
+if (loadStatus !== "ready") return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</h2>{loadStatus === "loading" ? <p role="status" className="mt-3 text-[13px] text-zinc-500">Loading team data…</p> : <div role="alert" className="mt-3 text-[13px] text-red-700 dark:text-red-300"><p>Team data could not be loaded. A previous action may have completed; check the current state before retrying it.</p><Btn className="mt-2" onClick={() => void load()}>Retry loading teams</Btn></div>}</Panel>;
 
 return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</h2>
     <p className="mt-1 text-[12.5px] text-zinc-500">Member limit on this plan: {memberLimit === null ? "unlimited" : memberLimit}. Members are added by their account email address.</p>
-    {error ? <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-[12.5px] text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{error}</div> : null}
+    {error ? <div role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-[12.5px] text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{error}</div> : null}
     <div className="mt-4 flex gap-2">
-      <input className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" placeholder="New team name" value={name} onChange={(event) => setName(event.target.value)} />
-      <Btn variant="primary" disabled={busy || !name.trim()} onClick={() => { const chosen = name.trim(); void act(async () => { await apiFetch("/api/account/teams", { method: "POST", body: JSON.stringify({ name: chosen }) }); setName(""); }); }}>Create</Btn>
+      <input className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" aria-label="New team name" placeholder="New team name" value={name} onChange={(event) => setName(event.target.value)} />
+      <Btn variant="primary" aria-label="Create team" disabled={busy || !name.trim()} onClick={() => { const chosen = name.trim(); void act(async () => { await apiFetch("/api/account/teams", { method: "POST", body: JSON.stringify({ name: chosen }) }); setName(""); }); }}>Create</Btn>
     </div>
-      {myInvites.length ? <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950"><p className="text-[11px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Your team invitations</p>{myInvites.map((inv) => (<div key={inv.id} className="mt-1 flex items-center justify-between gap-2"><span className="text-[12.5px]"><span className="font-semibold">{inv.teamName}</span> <span className="text-zinc-500">invites you as {inv.role}</span></span><Btn variant="primary" disabled={busy} onClick={() => { if (busy) return; void act(async () => { await apiFetch(`/api/account/invitations/${encodeURIComponent(inv.id)}/accept`, { method: "POST" }); }); }}>Accept</Btn></div>))}</div> : null}
+      {myInvites.length ? <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950"><p className="text-[11px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Your team invitations</p>{myInvites.map((inv) => (<div key={inv.id} className="mt-1 flex items-center justify-between gap-2"><span className="text-[12.5px]"><span className="font-semibold">{inv.teamName}</span> <span className="text-zinc-500">invites you as {inv.role}</span></span><span className="text-[12px] text-zinc-500">Acceptance temporarily unavailable</span></div>))}</div> : null}
       <div className="mt-5">
       {teams.length === 0 ? <p className="text-[13px] text-zinc-500">No teams yet. Create one above.</p> : teams.map((team) => (
         <div key={team.id} className="border-b border-zinc-100 py-3 last:border-0 dark:border-zinc-800">
@@ -621,25 +659,13 @@ return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</
             <Btn disabled={busy || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(memberEmail.trim())} onClick={() => { const email = memberEmail.trim(); void act(async () => { await apiFetch(`/api/account/teams/${team.id}/members`, { method: "POST", body: JSON.stringify({ email }) }); }); setMemberEmail(""); }}>Add</Btn>
           </div> : null}
           <div className="mt-2 flex gap-2">
-            <Btn disabled={busy} onClick={() => void act(async () => { await apiFetch(`/api/account/teams/${team.id}/members/${user.id}`, { method: "DELETE" }); })}>Leave</Btn>{team.role === "owner" ? <span className="flex gap-1">
-                <select className="rounded-lg border border-zinc-300 bg-transparent px-2 py-1 text-[12px] outline-none focus:border-emerald-500 dark:border-zinc-700" value={transferId} onChange={(event) => setTransferId(event.target.value)}>
-                  <option value="">Transfer ownership to…</option>
-                  {(teamMembers[team.id] ?? []).filter((m) => m.userId !== user.id).map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? "Unnamed member"}</option>)}
-                </select>
-                <Btn disabled={busy || !transferId.trim()} onClick={() => { if (busy) return; const target = transferId.trim(); if (confirm("Transfer ownership? You become an admin and cannot undo this yourself.")) void act(async () => { await apiFetch(`/api/account/teams/${team.id}/owner`, { method: "POST", body: JSON.stringify({ userId: target }) }); setTransferId(""); }); }}>Transfer</Btn>
-              </span> : null}
-            {team.role === "owner" ? <Btn disabled={busy} onClick={() => void act(async () => { await apiFetch(`/api/account/teams/${team.id}`, { method: "DELETE" }); })}><Trash2 size={13} /> Delete team</Btn> : null}
+            <Btn disabled={busy} onClick={() => { if (window.confirm(`Leave team “${team.name}”?`)) void act(async () => { await apiFetch(`/api/account/teams/${team.id}/members/${user.id}`, { method: "DELETE" }); }); }}>Leave</Btn>{team.role === "owner" ? <span className="text-[12px] text-zinc-500">Ownership transfer temporarily unavailable</span> : null}
+            {team.role === "owner" ? <Btn disabled={busy} onClick={() => { if (window.confirm(`Permanently delete team “${team.name}” and its shared data?`)) void act(async () => { await apiFetch(`/api/account/teams/${team.id}`, { method: "DELETE" }); }); }}><Trash2 size={13} /> Delete team</Btn> : null}
           </div>
           <div className="mt-3 border-t border-zinc-100 pt-2 dark:border-zinc-800">
             {team.role !== "member" ? <>
               <p className="mt-3 text-[11px] font-bold uppercase tracking-wide text-zinc-400">Invitations</p>
-              <div className="mt-1 flex gap-1">
-                <input type="email" className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1 text-[12px] outline-none focus:border-emerald-500 dark:border-zinc-700" placeholder="invitee@example.com (link is copied, no email is sent)" value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} />
-                <select className="rounded-lg border border-zinc-300 bg-transparent px-2 py-1 text-[12px] outline-none focus:border-emerald-500 dark:border-zinc-700" value={inviteRole} onChange={(event) => setInviteRole(event.target.value)}>
-                  <option value="member">member</option><option value="admin">admin</option>
-                </select>
-                <Btn disabled={busy || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(inviteEmail.trim())} onClick={() => { if (busy) return; const email = inviteEmail.trim(); void act(async () => { const r = await apiFetch<{ inviteUrl: string; emailSent?: boolean }>(`/api/account/teams/${team.id}/invitations`, { method: "POST", body: JSON.stringify({ email, role: inviteRole }) }); try { if (!r.emailSent && r.inviteUrl && navigator.clipboard) await navigator.clipboard.writeText(r.inviteUrl); else if (!r.emailSent && r.inviteUrl) prompt("Share this invite link:", r.inviteUrl); } catch { prompt("Share this invite link:", r.inviteUrl); } }); setInviteEmail(""); }}>Invite</Btn>
-              </div>
+              <p className="mt-1 text-[12px] text-zinc-500">Creating and accepting invitations is temporarily unavailable. Existing invitations may still be revoked.</p>
               {(teamInvites[team.id] ?? []).filter((iv) => !iv.revoked_at && !iv.accepted_at).length === 0 ? <p className="mt-1 text-[12px] text-zinc-500">No pending invitations.</p> : (teamInvites[team.id] ?? []).filter((iv) => !iv.revoked_at && !iv.accepted_at).map((iv) => (
                 <div key={iv.id} className="mt-1 flex items-center justify-between gap-2">
                   <span className="text-[12px] text-zinc-500"><span className="font-medium">{iv.email}</span> · {iv.role}</span>
@@ -654,8 +680,8 @@ return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</
 <div className="mt-1 flex items-center justify-between gap-2">
                 <span className="text-[12.5px] font-medium">{wf.name}</span>
                 <span className="flex gap-1">
-                  <Btn disabled={busy} onClick={() => { if (busy) return; const copyName = `${wf.name} (team copy)`.slice(0, 100); if (myWorkflows.some((row) => row.name === copyName) && !confirm(`Overwrite your existing "${copyName}" workflow?`)) return; void act(async () => { await apiFetch(`/api/account/workflows/${wf.id}`, { method: "PUT", body: JSON.stringify({ name: copyName, description: wf.description, steps: wf.steps }) }); }); }}>Copy to mine</Btn>
-                  {team.role !== "member" ? <Btn disabled={busy} onClick={() => { void act(async () => { await apiFetch(`/api/account/teams/${team.id}/workflows/${wf.id}`, { method: "DELETE" }); }); }}><Trash2 size={13} /></Btn> : null}
+                  <Btn disabled={busy} onClick={() => { void act(async () => { await copyTeamWorkflow(wf, platform.workflows, checkTeamScope); }); }}>Copy to mine</Btn>
+                  {team.role !== "member" ? <Btn disabled={busy} aria-label={`Delete shared workflow ${wf.name}`} onClick={() => { if (window.confirm(`Delete shared workflow “${wf.name}”?`)) void act(async () => { await apiFetch(`/api/account/teams/${team.id}/workflows/${wf.id}`, { method: "DELETE" }); }); }}><Trash2 size={13} /></Btn> : null}
                 </span>
               </div>
               </div>
@@ -670,14 +696,15 @@ return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</
           </div>
           <div className="mt-3 border-t border-zinc-100 pt-2 dark:border-zinc-800">
             <p className="text-[11px] font-bold uppercase tracking-wide text-zinc-400">Shared collections</p>
+            <p className="mt-1 text-[12px] text-zinc-500">Copying creates a new personal collection. If its copy name already exists, rename it first. If copying fails, inspect your collections before retrying.</p>
             {(teamCols[team.id] ?? []).length === 0 ? <p className="mt-1 text-[12px] text-zinc-500">None yet.</p> : (teamCols[team.id] ?? []).map((col) => {
               const k2 = `${team.id}/${col.id}`;
               return <div key={col.id} className="mt-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[12.5px] font-medium">{col.name}{col.description ? <span className="text-zinc-400"> — {col.description}</span> : null}</span>
                   <span className="flex gap-1">
-                    <Btn disabled={busy} onClick={() => { if (busy) return; void act(async () => { await apiFetch(`/api/account/teams/${team.id}/collections/${col.id}/copy`, { method: "POST" }); }); }}>Copy to mine</Btn>
-                    {team.role !== "member" ? <Btn variant="danger" className="py-1" disabled={busy} onClick={() => { if (busy) return; if (confirm(`Delete shared collection "${col.name}"?`)) void act(async () => { await apiFetch(`/api/account/teams/${team.id}/collections/${col.id}`, { method: "DELETE" }); }); }}><Trash2 size={13} /></Btn> : null}
+                    <Btn disabled={busy} onClick={() => { void act(async () => { await apiFetch(`/api/account/teams/${team.id}/collections/${col.id}/copy`, { method: "POST" }); }); }}>Copy to mine</Btn>
+                    {team.role !== "member" ? <Btn variant="danger" className="py-1" disabled={busy} aria-label={`Delete shared collection ${col.name}`} onClick={() => { if (busy) return; if (confirm(`Delete shared collection "${col.name}"?`)) void act(async () => { await apiFetch(`/api/account/teams/${team.id}/collections/${col.id}`, { method: "DELETE" }); }); }}><Trash2 size={13} /></Btn> : null}
                   </span>
                 </div>
                 {(teamColItems[k2] ?? []).length === 0 ? <p className="mt-1 text-[12px] text-zinc-500">No items.</p> : (teamColItems[k2] ?? []).map((it) => (
@@ -710,7 +737,7 @@ function BillingSection() {
   return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Billing unavailable</h2><p className="mt-2 text-[13px] text-zinc-500">Paid plans and online checkout are not available.</p></Panel>;
 }
 
-function SettingsSection({ profile, onNav }: { profile: Profile | null; onNav: (route: string) => void }) {
+export function SettingsSection({ profile, onNav }: { profile: Profile | null; onNav: (route: string) => void }) {
   const auth = useAuth();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -726,24 +753,34 @@ function SettingsSection({ profile, onNav }: { profile: Profile | null; onNav: (
     if (password.length < 10 || password !== confirmPassword) { setMessage("Use at least 10 characters and make both passwords match."); return; }
     setBusy(true);
     try {
-      await platform.auth.updatePassword(password);
+      const result = await platform.auth.updatePassword(password);
       setPassword(""); setConfirmPassword("");
-      // The gateway revokes all sessions after a password change, so the current
-      // session is no longer valid. Route to login with a clear notice instead of
-      // leaving the user on an account page whose next request would 401.
-      try { sessionStorage.setItem("du:auth:notice", "Password updated. All sessions were signed out for security — sign in again."); } catch { /* private mode */ }
+      const notice = result.allSessionsRevoked ? "Password updated. Sign in with your new password. Existing access tokens may remain valid until they expire." : "Password updated, but sign-out of other sessions could not be confirmed. Sign in and review your sessions.";
+      setAuthNotice(notice);
       onNav("/login");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Password update failed."); }
     finally { setBusy(false); }
   };
   const [portMessage, setPortMessage] = useState("");
+  const [portBusy, setPortBusy] = useState(false);
+  const portBusyRef = useRef(false);
+  const portOwner = useRef<string | null>(auth.user?.id ?? null);
+  portOwner.current = auth.user?.id ?? null;
+  useEffect(() => { portOwner.current = auth.user?.id ?? null; return () => { portOwner.current = null; }; }, [auth.user?.id]);
+  const assertPortOwner = (expected: string | null) => {
+    if (!expected || portOwner.current !== expected) throw new Error("Account changed. Verify the account and review the results before retrying.");
+  };
   const exportData = async () => {
-    setPortMessage("");
+    if (portBusyRef.current) return;
+    portBusyRef.current = true; setPortBusy(true); setPortMessage("");
+    const owner = auth.user?.id ?? null;
     try {
+      assertPortOwner(owner);
       const [favoriteRows, workflowRows, presetRows, pinnedRows, collectionRows] = await Promise.all([
         platform.favorites.list(), platform.workflows.list(), platform.presets.list(), platform.pinned.list(), platform.collections.list(),
       ]);
       const collectionsWithItems = await Promise.all(collectionRows.map(async (collection) => ({ ...collection, items: await platform.collections.items(collection.id) })));
+      assertPortOwner(owner);
       const payload = { format: "devutils-export", version: 1, exportedAt: new Date().toISOString(), favorites: favoriteRows, workflows: workflowRows, presets: presetRows, pinned: pinnedRows, collections: collectionsWithItems };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
@@ -754,63 +791,24 @@ function SettingsSection({ profile, onNav }: { profile: Profile | null; onNav: (
       URL.revokeObjectURL(url);
       setPortMessage("Export downloaded as devutils-export.json.");
     } catch (error) { setPortMessage(error instanceof Error ? error.message : "Export failed."); }
+    finally { portBusyRef.current = false; setPortBusy(false); }
   };
   const importData = async (file: File | null) => {
-    if (!file) return;
-    setPortMessage("");
+    if (!file || portBusyRef.current) return;
+    portBusyRef.current = true; setPortBusy(true); setPortMessage("");
+    const owner = auth.user?.id ?? null;
     try {
-      const raw = JSON.parse(await file.text()) as {
-        favorites?: Array<{ kind?: unknown; targetId?: unknown }>;
-        workflows?: Array<Record<string, unknown>>;
-        presets?: Array<Record<string, unknown>>;
-        pinned?: Array<{ toolId?: unknown }>;
-        collections?: Array<Record<string, unknown>>;
-      };
-      let imported = 0;
-      const existingFavorites = await platform.favorites.list();
-      const knownFavorites = new Set(existingFavorites.map((item) => item.kind + ":" + item.targetId));
-      for (const favorite of raw.favorites ?? []) {
-        if (typeof favorite.kind !== "string" || typeof favorite.targetId !== "string") continue;
-        if (!["tool", "toolkit", "workflow", "integration"].includes(favorite.kind)) continue;
-        if (knownFavorites.has(favorite.kind + ":" + favorite.targetId)) continue;
-        await platform.favorites.toggle(favorite.kind as Favorite["kind"], favorite.targetId);
-        imported += 1;
-      }
-      for (const workflow of raw.workflows ?? []) {
-        if (typeof workflow.id !== "string" || !Array.isArray(workflow.steps)) continue;
-        await platform.workflows.save(workflow as unknown as SavedWorkflow);
-        imported += 1;
-      }
-      for (const preset of raw.presets ?? []) {
-        if (typeof preset.id !== "string" || typeof preset.toolId !== "string" || typeof preset.config !== "object" || !preset.config) continue;
-        await platform.presets.save(preset as unknown as SavedPreset);
-        imported += 1;
-      }
-      for (const item of raw.pinned ?? []) {
-        if (typeof item.toolId !== "string") continue;
-        await platform.pinned.pin(item.toolId);
-        imported += 1;
-      }
-      for (const collection of raw.collections ?? []) {
-        if (typeof collection.name !== "string" || !collection.name) continue;
-        try {
-          const created = await platform.collections.create({ name: String(collection.name).slice(0, 60), description: typeof collection.description === "string" ? collection.description.slice(0, 200) : undefined });
-          const entries = Array.isArray(collection.items) ? collection.items : [];
-          for (const entry of entries) {
-            if (typeof entry !== "object" || entry === null) continue;
-            const kind = (entry as { kind?: unknown }).kind;
-            const targetId = (entry as { targetId?: unknown }).targetId;
-            if (typeof kind !== "string" || typeof targetId !== "string") continue;
-            if (!["tool", "toolkit", "workflow", "integration"].includes(kind)) continue;
-            await platform.collections.addItem(created.id, kind as Favorite["kind"], targetId);
-          }
-          imported += 1;
-        } catch { /* duplicate or invalid collection: skip and keep going */ }
-      }
-      setPortMessage("Imported " + imported + " records.");
+      assertPortOwner(owner);
+      if (file.size > 2 * 1024 * 1024) throw new Error("Import file must be 2 MB or smaller.");
+      const data = parseAccountExport(await file.text());
+      assertPortOwner(owner);
+      if (!window.confirm("Import this file? Workflows and presets will be added as new copies; existing collections with the same name will be skipped. This is not transactional and may stop partway through.")) return;
+      if (typeof crypto.randomUUID !== "function") throw new Error("Secure ID generation is unavailable in this browser. Import was not started.");
+      const counts = await importAccountExport(data, platform, () => assertPortOwner(owner), () => `import-${crypto.randomUUID()}`);
+      setPortMessage(`Import complete: ${counts.workflows} workflow copies, ${counts.presets} preset copies, ${counts.favoritesProcessed} favorites and ${counts.pinnedProcessed} pins processed, ${counts.collections} collections and ${counts.items} items added. ${counts.skippedCollections} matching collections skipped.`);
     } catch (error) {
-      setPortMessage(error instanceof Error ? error.message : "Import failed. The file must be a DevUtils export.");
-    }
+      setPortMessage(error instanceof Error ? error.message : "Import failed. No automatic rollback was performed.");
+    } finally { portBusyRef.current = false; setPortBusy(false); }
   };
 
   const savePreferences = async () => {
@@ -824,20 +822,20 @@ function SettingsSection({ profile, onNav }: { profile: Profile | null; onNav: (
     <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Appearance</h2><Field label="Theme" className="mt-3"><Select value={theme} onChange={(event) => setTheme(event.target.value as typeof theme)}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></Select></Field></Panel>
     <Panel className="p-5"><div className="flex items-center justify-between gap-2"><h2 className="text-[14px] font-extrabold">Security and sessions</h2><span className={`rounded-full px-2 py-1 text-[10.5px] font-semibold ${auth.user?.emailVerified ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>{auth.user?.emailVerified ? "Email verified" : "Verification required"}</span></div>
       {session && <div className="mt-3 grid gap-2 sm:grid-cols-2"><Stat label="Current session started" value={session.createdAt ? new Date(session.createdAt).toLocaleString() : "Unknown"} /><Stat label="Access token expires" value={session.expiresAt ? new Date(session.expiresAt).toLocaleString() : "Managed automatically"} /></div>}
-      <div className="mt-3 flex flex-wrap gap-2"><Btn onClick={() => { void auth.signOut("others").then(() => setMessage("Other sessions revoked.")); }}>Revoke other sessions</Btn><Btn variant="danger" onClick={() => { void auth.signOut("global").then(() => onNav("/")); }}>Sign out all devices</Btn></div>
-      <div className="mt-5 border-t border-zinc-200 pt-4 dark:border-zinc-800"><p className="text-[13px] font-bold">Change password</p><div className="mt-2 grid gap-2 sm:grid-cols-2"><TextInput type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="New password" /><TextInput type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Confirm password" /></div><Btn className="mt-2" onClick={changePassword} disabled={busy}>{busy ? "Updating…" : "Update password"}</Btn></div>
-      {message && <p className="mt-3 text-[12.5px] text-emerald-600">{message}</p>}
+      <div className="mt-3 flex flex-wrap gap-2"><Btn onClick={() => { void auth.signOut("others").then(() => setMessage("Other sessions were signed out. Existing access tokens may remain valid until they expire.")).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not confirm sign-out.")); }}>Revoke other sessions</Btn><Btn variant="danger" onClick={() => { void auth.signOut("global").then(() => onNav("/")).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not confirm sign-out.")); }}>Sign out all devices</Btn></div>
+      <div className="mt-5 border-t border-zinc-200 pt-4 dark:border-zinc-800"><p className="text-[13px] font-bold">Change password</p><div className="mt-2 grid gap-2 sm:grid-cols-2"><TextInput aria-label="New password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="New password" /><TextInput aria-label="Confirm new password" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Confirm password" /></div><Btn className="mt-2" onClick={changePassword} disabled={busy}>{busy ? "Updating…" : "Update password"}</Btn></div>
+      {message && <p role="status" className="mt-3 text-[12.5px] text-zinc-700 dark:text-zinc-300">{message}</p>}
     </Panel>
-    <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Privacy</h2><p className="mt-1 text-[13px] leading-relaxed text-zinc-500">Sensitive tool input is never synced. Account storage includes IDs, safe preset configuration, workflow definitions and privacy-safe usage counts only.</p><div className="mt-3 flex flex-wrap gap-2"><Check label="Remember recent tool IDs" checked={privacy.recentHistory} onChange={(value) => setPrivacy({ ...privacy, recentHistory: value })} /><Check label="Allow privacy-safe product analytics if configured" checked={privacy.analytics} onChange={(value) => setPrivacy({ ...privacy, analytics: value })} /></div><p className="mt-2 text-[12px] text-zinc-400">No analytics provider is currently configured. This preference never permits tool inputs to be collected.</p><Btn className="mt-3" onClick={() => { void savePreferences(); }}>Save preferences</Btn><Btn variant="ghost" className="mt-3" onClick={() => { void platform.recentTools.clear().then(() => setMessage("Recent tool IDs cleared.")); }}>Clear recent tool IDs</Btn></Panel>
-        <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Data portability</h2><p className="mt-1 text-[13px] leading-relaxed text-zinc-500">Export your favorites, workflows, presets, pinned tools and collections as JSON, or import a previous export. Tool inputs are never included.</p>
+    <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Privacy</h2><p className="mt-1 text-[13px] leading-relaxed text-zinc-500">Sensitive tool input is never synced. Account storage includes IDs, safe preset configuration, workflow definitions and privacy-safe usage counts only.</p><div className="mt-3 flex flex-wrap gap-2"><Check label="Remember recent tool IDs" checked={privacy.recentHistory} onChange={(value) => setPrivacy({ ...privacy, recentHistory: value })} /><Check label="Allow privacy-safe product analytics if configured" checked={privacy.analytics} onChange={(value) => setPrivacy({ ...privacy, analytics: value })} /></div><p className="mt-2 text-[12px] text-zinc-400">No analytics provider is currently configured. This preference never permits tool inputs to be collected.</p><Btn className="mt-3" onClick={() => { void savePreferences(); }}>Save preferences</Btn><Btn variant="ghost" className="mt-3" onClick={() => { void platform.recentTools.clear().then(() => setMessage("Recent tool IDs cleared.")).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not clear recent tools.")); }}>Clear recent tool IDs</Btn></Panel>
+        <Panel className="p-5"><h2 className="text-[14px] font-extrabold">Data portability</h2><p className="mt-1 text-[13px] leading-relaxed text-zinc-500">Export your favorites, workflows, presets, pinned tools and collections as JSON, or import a previous export. Workflow and preset configuration can contain sensitive information; protect the exported file.</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Btn onClick={() => { void exportData(); }}><Download size={13} /> Export data</Btn>
+        <Btn disabled={portBusy} onClick={() => { void exportData(); }}><Download size={13} /> {portBusy ? "Working…" : "Export data"}</Btn>
         <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-[13px] font-medium hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900">
           <Upload size={13} /> Import JSON
-          <input type="file" accept="application/json" className="hidden" onChange={(event) => { void importData(event.target.files ? event.target.files[0] : null); }} />
+          <input type="file" accept="application/json" disabled={portBusy} className="hidden" onChange={(event) => { const file = event.target.files?.[0] ?? null; event.target.value = ""; void importData(file); }} />
         </label>
       </div>
-      {portMessage && <p className="mt-3 text-[12.5px] text-emerald-600">{portMessage}</p>}
+      {portMessage && <p role="status" className="mt-3 text-[12.5px] text-zinc-700 dark:text-zinc-300">{portMessage}</p>}
     </Panel>
     <Panel className="border-red-200 p-5 dark:border-red-900"><h2 className="text-[14px] font-extrabold text-red-700 dark:text-red-300">Delete account</h2><p className="mt-1 text-[12.5px] text-zinc-500">Permanently removes the authentication identity and cascades user-owned profile, favorites, workflows, presets, keys and usage data. This cannot be undone.</p><Field label="Type DELETE to confirm" className="mt-3"><TextInput value={deleteText} onChange={(event) => setDeleteText(event.target.value)} /></Field><Btn variant="danger" className="mt-2" disabled={deleteText !== "DELETE"} onClick={() => { if (deleteText === "DELETE" && window.confirm("Permanently delete your DevUtils account?")) void platform.auth.deleteAccount().then(() => onNav("/")); }}>Delete account permanently</Btn></Panel>
   </div>;

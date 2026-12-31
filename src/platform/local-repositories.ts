@@ -108,6 +108,15 @@ export class LocalStorageFavoritesRepository implements FavoritesRepository {
     return next;
   }
 
+  async ensure(kind: Favorite["kind"], targetId: string): Promise<Favorite[]> {
+    const current = this.snapshot();
+    if (current.some((item) => item.kind === kind && item.targetId === targetId)) return current;
+    const next = [...current, { id: `${kind}:${targetId}`, kind, targetId, createdAt: new Date().toISOString() }];
+    write(KEYS.favorites, next);
+    this.channel.emit(next);
+    return next;
+  }
+
   subscribe(listener: Listener<Favorite[]>): Unsubscribe { return this.channel.subscribe(listener); }
 }
 
