@@ -6,6 +6,7 @@ import {
   buildRequestBody, buildRequestHeaders, buildRequestUrl, emptyRequest, parseHeaderLines, summarizeResponse,
   type ApiRequestModel, type AuthConfig, type EnvVars, type ResponseSummary,
 } from "../lib/api-client";
+import { fetchApiResponse } from "../lib/api-request";
 
 type SavedRequest = { id: string; name: string; model: ApiRequestModel; headerText: string };
 
@@ -18,8 +19,8 @@ const AUTH_TYPES: AuthConfig["type"][] = ["none", "bearer", "basic", "apikey"];
 function loadJson<T>(key: string, fallback: T): T {
   try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) as T : fallback; } catch { return fallback; }
 }
-function saveJson(key: string, value: unknown): void {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage full/private mode */ }
+function saveJson(key: string, value: unknown): boolean {
+  try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
 }
 function newId(): string {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -38,6 +39,7 @@ export function ApiTestingPage({ onNav }: { onNav: (path: string) => void }) {
   const [response, setResponse] = useState<ResponseSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [storageMessage, setStorageMessage] = useState("");
 
   const env: EnvVars = useMemo(() => {
     const map: EnvVars = {};
@@ -56,21 +58,12 @@ export function ApiTestingPage({ onNav }: { onNav: (path: string) => void }) {
       const headers = buildRequestHeaders({ ...model, headers: parseHeaderLines(headerText) }, env);
       const url = buildRequestUrl(model, env);
       const body = buildRequestBody(model, env);
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
       const started = performance.now();
-      let result: Response;
-      try {
-        result = await fetch(url, {
-          method: model.method,
-          headers: Object.fromEntries(headers.map((header) => [header.name, header.value])),
-          body: body ?? undefined,
-          signal: controller.signal,
-        });
-      } finally {
-        clearTimeout(timer);
-      }
-      const bodyText = await result.text();
+      const { result, bodyText } = await fetchApiResponse(url, {
+        method: model.method,
+        headers: Object.fromEntries(headers.map((header) => [header.name, header.value])),
+        body: body ?? undefined,
+      }, TIMEOUT_MS);
       const headerRecord: Record<string, string> = {};
       result.headers.forEach((value, name) => { headerRecord[name] = value; });
       setResponse(summarizeResponse({ status: result.status, statusText: result.statusText, ok: result.ok, headers: headerRecord, bodyText, durationMs: Math.round(performance.now() - started) }));
@@ -87,14 +80,16 @@ export function ApiTestingPage({ onNav }: { onNav: (path: string) => void }) {
   function saveRequest(): void {
     const entry: SavedRequest = { id: newId(), name: model.name.trim() || `${model.method} ${model.url.slice(0, 40)}`, model, headerText };
     const next = [...collections, entry];
+    if (!saveJson(COLLECTIONS_KEY, next)) { setStorageMessage("Could not save request in this browser. Your request remains in the editor."); return; }
     setCollections(next);
-    saveJson(COLLECTIONS_KEY, next);
+    setStorageMessage("Request saved in this browser.");
   }
 
   function deleteRequest(id: string): void {
     const next = collections.filter((entry) => entry.id !== id);
+    if (!saveJson(COLLECTIONS_KEY, next)) { setStorageMessage("Could not delete the saved request in this browser."); return; }
     setCollections(next);
-    saveJson(COLLECTIONS_KEY, next);
+    setStorageMessage("Saved request deleted.");
   }
 
   function loadRequest(entry: SavedRequest): void {
@@ -105,7 +100,7 @@ export function ApiTestingPage({ onNav }: { onNav: (path: string) => void }) {
   }
 
   function saveEnv(): void {
-    saveJson(ENV_KEY, envRows);
+    setStorageMessage(saveJson(ENV_KEY, envRows) ? "Environment saved in this browser." : "Could not save the environment in this browser. Your changes remain in the editor.");
   }
 
   return (
@@ -119,6 +114,7 @@ export function ApiTestingPage({ onNav }: { onNav: (path: string) => void }) {
         <strong>Honest limits:</strong> requests are sent directly from your browser — not through a proxy. Target servers must allow CORS, mixed content is blocked, and private IP ranges may be refused by the browser. Timeouts after 20s.
       </div>
 
+      {storageMessage && <p role="status" className="mt-3 text-[13px] text-zinc-700 dark:text-zinc-300">{storageMessage}</p>}
       <div className="mt-6 grid gap-5 lg:grid-cols-2">
         {/* request editor */}
         <div className={card}>
@@ -172,7 +168,7 @@ export function ApiTestingPage({ onNav }: { onNav: (path: string) => void }) {
             <button type="button" className={button} disabled={busy || !model.url.trim()} onClick={() => void send()}>{busy ? "Sending…" : "Send request"}</button>
             <button type="button" className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800" onClick={saveRequest}>Save to collection</button>
           </div>
-          {error && <p className="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 text-[13px] text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">{error}</p>}
+          {error && <p role="alert" className="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 text-[13px] text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">{error}</p>}
         </div>
 
         {/* response viewer */}

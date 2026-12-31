@@ -244,7 +244,32 @@ try {
     (platform.favorites as any).subscribe = favoriteSubscribe;
     cleanup();
   }
-  console.log("UI interactions passed: menus, dialogs, tabs, account loading, API-key feedback, workflows and deletion safeguards.");
+  const { ApiTestingPage } = await import("../src/pages/api-testing");
+  const storageSetItem = dom.window.Storage.prototype.setItem;
+  try {
+    dom.window.Storage.prototype.setItem = () => { throw new Error("Quota exceeded"); };
+    const api = render(<ApiTestingPage onNav={() => {}} />);
+    fireEvent.change(api.getByLabelText("URL"), { target: { value: "https://example.invalid" } });
+    fireEvent.click(api.getByRole("button", { name: "Save to collection" }));
+    assert.ok(api.getByRole("status").textContent?.includes("Could not save request"));
+    assert.ok(api.getByText("No saved requests yet."));
+    fireEvent.click(api.getByRole("button", { name: "Save environment" }));
+    assert.ok(api.getByRole("status").textContent?.includes("Could not save the environment"));
+  } finally {
+    dom.window.Storage.prototype.setItem = storageSetItem;
+    cleanup();
+  }
+  const { fetchApiResponse } = await import("../src/lib/api-request");
+  const realFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (async (_url: unknown, init: RequestInit) => ({
+      text: () => new Promise((_resolve, reject) => {
+        init.signal!.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+      }),
+    } as Response)) as typeof fetch;
+    await assert.rejects(fetchApiResponse("https://example.invalid", {}, 20), (error: unknown) => error instanceof DOMException && error.name === "AbortError");
+  } finally { globalThis.fetch = realFetch; }
+  console.log("UI interactions passed: menus, dialogs, tabs, account loading, API-key feedback, workflows, API builder and deletion safeguards.");
 } finally {
   (platform.auth as any).subscribe = subscribe;
   cleanup();

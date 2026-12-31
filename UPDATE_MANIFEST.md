@@ -1,6 +1,13 @@
 # Update Manifest — corrected release candidate
 
 
+## API request builder reliability — 2026-12-02
+
+- Modified: `src/pages/api-testing.tsx`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`; added: `src/lib/api-request.ts`. No deleted files, dependencies, database, API or environment changes.
+- The request timeout now covers response body consumption as well as response headers. Browser storage failures no longer falsely report a request or environment saved, or remove a collection from the UI when deletion was not persisted. Storage status and request errors are announced.
+- Tests simulate a stalled response body and blocked localStorage; no external endpoints, real account data or secrets are used. Full live CORS/server behavior and large-response resource limits remain untested. Not deployed.
+
+
 ## Workflow draft safety and privacy — 2026-12-02
 
 - Modified: `src/pages/workflows.tsx`, `src/lib/workflow-history.ts`, `scripts/test-ui-interactions.tsx`, `scripts/verify.ts`, `UPDATE_MANIFEST.md`. No added/deleted files, dependency, database or API changes.
