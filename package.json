@@ -26,7 +26,8 @@
     "test:account-import": "tsx scripts/test-account-import.ts",
     "test:pinned-reorder-sql": "node scripts/test-pinned-reorder-sql.mjs",
     "test:pinned-reorder-http": "node scripts/test-pinned-reorder-http.mjs",
-    "test:local-merge": "tsx scripts/test-local-merge.ts"
+    "test:local-merge": "tsx scripts/test-local-merge.ts",
+    "test:team-copy": "node scripts/test-team-collection-copy.mjs && tsx scripts/test-team-workflow-copy.ts"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",

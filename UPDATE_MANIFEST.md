@@ -1,5 +1,13 @@
 # Update Manifest — corrected release candidate
 
+## Team copy safety candidate — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `server/index.mjs`, `src/pages/account.tsx`, `UPDATE_MANIFEST.md`. Added: `server/team-collection-copy.mjs`, `src/platform/team-workflow-copy.ts`, `scripts/test-team-collection-copy.mjs`, `scripts/test-team-workflow-copy.ts`. No schema or dependency changes. Deploy server and client together.
+- Collection copy no longer clears existing personal collection items; an existing copy name is refused and partial or uncertain outcomes are reported. The UI explains retry considerations. Concurrent same-name exclusion depends on the actual database uniqueness constraint and requires real PostgREST testing.
+- Workflow copies use freshly generated IDs and account-scoped repositories rather than intentionally upserting the shared ID. Existing saves remain upserts, not atomic create-only operations; a pre-read cannot exclude concurrent ID collisions. Team deletion, leaving and shared-workflow deletion now require confirmation. Duplicate actions and observed account changes are guarded, but requests already dispatched can finish.
+- Tests are mocked, not real authentication, RLS, concurrency, provider or full team-journey tests. Ownership transfer and invitation acceptance remain multi-step and non-atomic; team load errors may still appear as empty lists. Do not enable teams based on this change. Not deployed.
+
+
 
 ## Safer local-to-account merge — 2026-12-02
 

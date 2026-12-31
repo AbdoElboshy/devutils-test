@@ -12,6 +12,7 @@ import { cn } from "../utils/cn";
 import { getPrivacyPreferences, setPrivacyPreferences } from "../platform/privacy";
 import { apiFetch } from "../platform/http";
 import { importAccountExport, parseAccountExport } from "../platform/account-portability";
+import { copyTeamWorkflow } from "../platform/team-workflow-copy";
 
 export type AccountSection = "dashboard" | "profile" | "favorites" | "workflows" | "presets" | "api-keys" | "usage" | "billing" | "security" | "settings" | "collections" | "teams";
 
@@ -128,7 +129,7 @@ if (!auth.enabled) return <AccountUnavailable onNav={onNav} />;
               {section === "api-keys" && <ApiKeysSection userId={auth.user.id} keys={keys} onChanged={refreshKeys} />}
               {section === "usage" && <UsageSection usage={usage} user={auth.user} />}
               {section === "billing" && <BillingSection />}
-              {section === "teams" && <TeamsSection user={auth.user} />}
+              {section === "teams" && <TeamsSection key={auth.user.id} user={auth.user} />}
               {(section === "security" || section === "settings") && <SettingsSection profile={profile} onNav={onNav} />}
             </>
           )}
@@ -500,7 +501,7 @@ function UsageSection({ usage, user }: { usage: UsageSummary; user: User }) {
 }
 
 type TeamRow = { id: string; name: string; created_at: string; role: "owner" | "admin" | "member"; memberCount: number };
-type TeamWorkflowRow = { id: string; name: string; description: string; steps: Array<{ id: string; operationId: string; label?: string }>; updated_at: string };
+type TeamWorkflowRow = { id: string; name: string; description: string; steps: Array<{ id: string; operationId: string; label?: string; config?: Record<string, boolean | number | string> }>; updated_at: string };
 type TeamMemberRow = { userId: string; role: "owner" | "admin" | "member"; displayName: string | null };
 type TeamCollectionRow = { id: string; name: string; description: string; updated_at: string };
 type TeamCollectionItemRow = { collection_id: string; kind: string; target_id: string; sort_order: number };
@@ -538,7 +539,7 @@ function TeamWorkflowRunBox({ teamId, wfId }: { teamId: string; wfId: string }) 
   );
 }
 
-function TeamsSection({ user }: { user: User }) {
+export function TeamsSection({ user }: { user: User }) {
   const [teams, setTeams] = useState<TeamRow[]>([]);
   const [name, setName] = useState("");
   const [memberEmail, setMemberEmail] = useState("");
@@ -557,7 +558,11 @@ function TeamsSection({ user }: { user: User }) {
   const [transferId, setTransferId] = useState("");
   const [shareId, setShareId] = useState("");
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const activeRef = useRef(false);
   const [error, setError] = useState("");
+  useEffect(() => { activeRef.current = true; return () => { activeRef.current = false; }; }, []);
+  const checkTeamScope = () => { if (!activeRef.current) throw new Error("Account changed. Check your account before retrying."); };
   const enabled = platform.capabilities.hasFeature(user, "team_workspaces");
   const memberLimit = platform.capabilities.getLimit(user, "team_members");
 
@@ -597,7 +602,7 @@ const load = useCallback(async () => {
       }));
       setTeamInvites(Object.fromEntries(invList));
       try { const mineInv = await apiFetch<{ invitations: MyInvitationRow[] }>("/api/account/invitations"); setMyInvites(mineInv.invitations ?? []); } catch { setMyInvites([]); }
-      try { const mine = await apiFetch<SavedWorkflow[]>("/api/account/workflows"); setMyWorkflows(Array.isArray(mine) ? mine : []); }
+      try { const mine = await platform.workflows.list(); setMyWorkflows(mine); }
       catch { setMyWorkflows([]); }
     }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load teams."); }
@@ -606,17 +611,18 @@ const load = useCallback(async () => {
 useEffect(() => { if (enabled) void load(); }, [enabled, load]);
 
 async function act(request: () => Promise<unknown>) {
-    setBusy(true); setError("");
-    try { await request(); await load(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Request failed."); }
-    finally { setBusy(false); }
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true); setError("");
+    try { checkTeamScope(); await request(); checkTeamScope(); await load(); }
+    catch (cause) { if (activeRef.current) setError(cause instanceof Error ? cause.message : "Could not confirm the request. Check the current state before retrying."); }
+    finally { busyRef.current = false; if (activeRef.current) setBusy(false); }
   }
 
 if (!enabled) return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</h2><p className="mt-3 rounded-xl border border-dashed border-zinc-300 p-4 text-[13px] leading-relaxed text-zinc-500 dark:border-zinc-700">Team workspaces are not currently available for this account.</p></Panel>;
 
 return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</h2>
     <p className="mt-1 text-[12.5px] text-zinc-500">Member limit on this plan: {memberLimit === null ? "unlimited" : memberLimit}. Members are added by their account email address.</p>
-    {error ? <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-[12.5px] text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{error}</div> : null}
+    {error ? <div role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-[12.5px] text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{error}</div> : null}
     <div className="mt-4 flex gap-2">
       <input className="w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-[13px] outline-none focus:border-emerald-500 dark:border-zinc-700" placeholder="New team name" value={name} onChange={(event) => setName(event.target.value)} />
       <Btn variant="primary" disabled={busy || !name.trim()} onClick={() => { const chosen = name.trim(); void act(async () => { await apiFetch("/api/account/teams", { method: "POST", body: JSON.stringify({ name: chosen }) }); setName(""); }); }}>Create</Btn>
@@ -645,14 +651,14 @@ return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</
             <Btn disabled={busy || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(memberEmail.trim())} onClick={() => { const email = memberEmail.trim(); void act(async () => { await apiFetch(`/api/account/teams/${team.id}/members`, { method: "POST", body: JSON.stringify({ email }) }); }); setMemberEmail(""); }}>Add</Btn>
           </div> : null}
           <div className="mt-2 flex gap-2">
-            <Btn disabled={busy} onClick={() => void act(async () => { await apiFetch(`/api/account/teams/${team.id}/members/${user.id}`, { method: "DELETE" }); })}>Leave</Btn>{team.role === "owner" ? <span className="flex gap-1">
+            <Btn disabled={busy} onClick={() => { if (window.confirm(`Leave team “${team.name}”?`)) void act(async () => { await apiFetch(`/api/account/teams/${team.id}/members/${user.id}`, { method: "DELETE" }); }); }}>Leave</Btn>{team.role === "owner" ? <span className="flex gap-1">
                 <select className="rounded-lg border border-zinc-300 bg-transparent px-2 py-1 text-[12px] outline-none focus:border-emerald-500 dark:border-zinc-700" value={transferId} onChange={(event) => setTransferId(event.target.value)}>
                   <option value="">Transfer ownership to…</option>
                   {(teamMembers[team.id] ?? []).filter((m) => m.userId !== user.id).map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? "Unnamed member"}</option>)}
                 </select>
                 <Btn disabled={busy || !transferId.trim()} onClick={() => { if (busy) return; const target = transferId.trim(); if (confirm("Transfer ownership? You become an admin and cannot undo this yourself.")) void act(async () => { await apiFetch(`/api/account/teams/${team.id}/owner`, { method: "POST", body: JSON.stringify({ userId: target }) }); setTransferId(""); }); }}>Transfer</Btn>
               </span> : null}
-            {team.role === "owner" ? <Btn disabled={busy} onClick={() => void act(async () => { await apiFetch(`/api/account/teams/${team.id}`, { method: "DELETE" }); })}><Trash2 size={13} /> Delete team</Btn> : null}
+            {team.role === "owner" ? <Btn disabled={busy} onClick={() => { if (window.confirm(`Permanently delete team “${team.name}” and its shared data?`)) void act(async () => { await apiFetch(`/api/account/teams/${team.id}`, { method: "DELETE" }); }); }}><Trash2 size={13} /> Delete team</Btn> : null}
           </div>
           <div className="mt-3 border-t border-zinc-100 pt-2 dark:border-zinc-800">
             {team.role !== "member" ? <>
@@ -678,8 +684,8 @@ return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</
 <div className="mt-1 flex items-center justify-between gap-2">
                 <span className="text-[12.5px] font-medium">{wf.name}</span>
                 <span className="flex gap-1">
-                  <Btn disabled={busy} onClick={() => { if (busy) return; const copyName = `${wf.name} (team copy)`.slice(0, 100); if (myWorkflows.some((row) => row.name === copyName) && !confirm(`Overwrite your existing "${copyName}" workflow?`)) return; void act(async () => { await apiFetch(`/api/account/workflows/${wf.id}`, { method: "PUT", body: JSON.stringify({ name: copyName, description: wf.description, steps: wf.steps }) }); }); }}>Copy to mine</Btn>
-                  {team.role !== "member" ? <Btn disabled={busy} onClick={() => { void act(async () => { await apiFetch(`/api/account/teams/${team.id}/workflows/${wf.id}`, { method: "DELETE" }); }); }}><Trash2 size={13} /></Btn> : null}
+                  <Btn disabled={busy} onClick={() => { void act(async () => { await copyTeamWorkflow(wf, platform.workflows, checkTeamScope); }); }}>Copy to mine</Btn>
+                  {team.role !== "member" ? <Btn disabled={busy} aria-label={`Delete shared workflow ${wf.name}`} onClick={() => { if (window.confirm(`Delete shared workflow “${wf.name}”?`)) void act(async () => { await apiFetch(`/api/account/teams/${team.id}/workflows/${wf.id}`, { method: "DELETE" }); }); }}><Trash2 size={13} /></Btn> : null}
                 </span>
               </div>
               </div>
@@ -694,13 +700,14 @@ return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Teams</
           </div>
           <div className="mt-3 border-t border-zinc-100 pt-2 dark:border-zinc-800">
             <p className="text-[11px] font-bold uppercase tracking-wide text-zinc-400">Shared collections</p>
+            <p className="mt-1 text-[12px] text-zinc-500">Copying creates a new personal collection. If its copy name already exists, rename it first. If copying fails, inspect your collections before retrying.</p>
             {(teamCols[team.id] ?? []).length === 0 ? <p className="mt-1 text-[12px] text-zinc-500">None yet.</p> : (teamCols[team.id] ?? []).map((col) => {
               const k2 = `${team.id}/${col.id}`;
               return <div key={col.id} className="mt-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[12.5px] font-medium">{col.name}{col.description ? <span className="text-zinc-400"> — {col.description}</span> : null}</span>
                   <span className="flex gap-1">
-                    <Btn disabled={busy} onClick={() => { if (busy) return; void act(async () => { await apiFetch(`/api/account/teams/${team.id}/collections/${col.id}/copy`, { method: "POST" }); }); }}>Copy to mine</Btn>
+                    <Btn disabled={busy} onClick={() => { void act(async () => { await apiFetch(`/api/account/teams/${team.id}/collections/${col.id}/copy`, { method: "POST" }); }); }}>Copy to mine</Btn>
                     {team.role !== "member" ? <Btn variant="danger" className="py-1" disabled={busy} onClick={() => { if (busy) return; if (confirm(`Delete shared collection "${col.name}"?`)) void act(async () => { await apiFetch(`/api/account/teams/${team.id}/collections/${col.id}`, { method: "DELETE" }); }); }}><Trash2 size={13} /></Btn> : null}
                   </span>
                 </div>

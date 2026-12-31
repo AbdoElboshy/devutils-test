@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import { copyTeamWorkflow } from "../src/platform/team-workflow-copy";
+import type { WorkflowRepository } from "../src/platform/contracts";
+import type { SavedWorkflow } from "../src/platform/models";
+const original = { id: "existing", name: "Original", description: "", steps: [], source: "custom", createdAt: "now", updatedAt: "now", version: 1 } as SavedWorkflow;
+let saved: SavedWorkflow[] = [];
+let scope = true;
+const check = () => { if (!scope) throw new Error("Account changed"); };
+const repo: WorkflowRepository = { list: async () => [original], get: async () => null, save: async value => { saved.push(value); return value; }, remove: async () => {}, subscribe: () => () => {} };
+const shared = { name: "Shared", description: "example", steps: [{ id: "s", operationId: "op", config: { flag: true } }] };
+const ids = ["existing", "fresh"];
+const result = await copyTeamWorkflow(shared, repo, check, () => ids.shift()!);
+assert.equal(result.id, "fresh"); assert.equal(saved.length, 1); assert.deepEqual(result.steps[0].config, { flag: true });
+await assert.rejects(() => copyTeamWorkflow(shared, repo, check, () => "existing"), /allocate/); assert.equal(saved.length, 1);
+scope = false; await assert.rejects(() => copyTeamWorkflow(shared, repo, check), /Account changed/); assert.equal(saved.length, 1);
+scope = true; const uncertain = { ...repo, save: async (value: SavedWorkflow) => { saved.push(value); throw new Error("network"); } };
+await assert.rejects(() => copyTeamWorkflow(shared, uncertain, check, () => "another"), /Inspect your saved workflows/);
+console.log("Team workflow copy checks passed (mocked repositories).");

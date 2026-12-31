@@ -1,3 +1,4 @@
+import { createTeamCollectionCopy } from "./team-collection-copy.mjs";
 import { createPinnedReorder } from "./pinned-reorder.mjs";
 import { createEnsureFavorite } from "./favorite-ensure.mjs";
 import { createSessionActions } from "./auth-session-actions.mjs";
@@ -778,39 +779,7 @@ app.delete("/api/account/teams/:id/collections/:colId/items/:targetId", async (r
   } catch (error) { sendError(res, error, "Team collection item deletion failed."); }
 });
 
-app.post("/api/account/teams/:id/collections/:colId/copy", async (req, res) => {
-  const teamId = String(req.params.id).slice(0, 64);
-  const colId = String(req.params.colId).slice(0, 200);
-  try {
-    const me = await service.from("team_members").select("role").eq("team_id", teamId).eq("user_id", req.devutils.user.id).maybeSingle();
-    if (me.error) return sendError(res, me.error, "Team collection copy failed.");
-    if (!me.data) return res.status(404).json({ error: "Unknown team." });
-    const col = await service.from("team_collections").select("id,name,description").eq("team_id", teamId).eq("id", colId).maybeSingle();
-    if (col.error) return sendError(res, col.error, "Team collection copy failed.");
-    if (!col.data) return res.status(404).json({ error: "Unknown collection." });
-    const items = await service.from("team_collection_items").select("kind,target_id,sort_order").eq("team_id", teamId).eq("collection_id", colId).order("sort_order");
-    if (items.error) return sendError(res, items.error, "Team collection copy failed.");
-    const db = userDb(req.devutils.access);
-    const copyName = `${col.data.name} (team copy)`.slice(0, 60);
-    const existing = await db.from("collections").select("id").eq("name", copyName).maybeSingle();
-    if (existing.error) return sendError(res, existing.error, "Team collection copy failed.");
-    let collectionId;
-    if (existing.data) collectionId = existing.data.id;
-    else {
-      const created = await db.from("collections").insert({ user_id: req.devutils.user.id, name: copyName, description: String(col.data.description ?? "").slice(0, 200) }).select("id");
-      if (created.error) return sendError(res, created.error, "Team collection copy failed.");
-      collectionId = created.data[0].id;
-    }
-    const clear = await db.from("collection_items").delete().eq("collection_id", collectionId);
-    if (clear.error) return sendError(res, clear.error, "Team collection copy failed.");
-    const rows = (items.data ?? []).map((row) => ({ collection_id: collectionId, user_id: req.devutils.user.id, kind: row.kind, target_id: row.target_id, sort_order: row.sort_order ?? 0 }));
-    if (rows.length) {
-      const ins = await db.from("collection_items").insert(rows);
-      if (ins.error) return sendError(res, ins.error, "Team collection copy failed.");
-    }
-    res.json({ ok: true, collectionId, name: copyName });
-  } catch (error) { sendError(res, error, "Team collection copy failed."); }
-});
+app.post("/api/account/teams/:id/collections/:colId/copy", createTeamCollectionCopy({ service, userDb, sendError }));
 
 app.delete("/api/account/teams/:id/collections/:colId", async (req, res) => {
   const teamId = String(req.params.id).slice(0, 64);
