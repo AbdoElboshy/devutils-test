@@ -237,7 +237,7 @@ export function Tabs({ tabs, active, onChange, ariaLabel }: { tabs: { id: string
             "rounded-lg px-3 py-1.5 text-[13px] font-medium transition",
             active === t.id
               ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-white"
-              : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+              : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
           )}>
           {t.label}
         </button>
@@ -286,7 +286,7 @@ export function CodeArea({ value, onChange, placeholder, label, rows = 12, accep
           aria-label={label}
           className={cn("editor block w-full resize-y bg-white px-3.5 py-3 text-zinc-900 outline-none dark:bg-zinc-900 dark:text-zinc-100", !mono && "font-sans")} />
         {!value && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-[11px] text-zinc-400">
+          <div className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-[11px] text-zinc-600 dark:text-zinc-400">
             Paste, drop a file, or start typing
           </div>
         )}
@@ -309,7 +309,7 @@ export function OutputBox({ value, label = "Output", placeholder = "Result appea
         {value ? (
           <pre className="editor max-h-[420px] overflow-auto whitespace-pre-wrap break-words px-3.5 py-3 text-zinc-900 dark:text-zinc-100" style={{ minHeight: rows * 20 }}>{value}</pre>
         ) : (
-          <div className="flex items-center justify-center px-4 text-center text-[13px] text-zinc-400 dark:text-zinc-500" style={{ minHeight: rows * 20 }}>{placeholder}</div>
+          <div className="flex items-center justify-center px-4 text-center text-[13px] text-zinc-600 dark:text-zinc-400" style={{ minHeight: rows * 20 }}>{placeholder}</div>
         )}
       </div>
       <div className="mt-2 flex flex-wrap gap-2">

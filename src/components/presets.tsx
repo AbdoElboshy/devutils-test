@@ -85,9 +85,9 @@ export function PresetControl({
 
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-2 dark:border-zinc-800 dark:bg-zinc-900/60">
-      <span className="px-1 text-[11px] font-bold uppercase tracking-wide text-zinc-400">My presets</span>
-      <span className="font-mono text-[10px] text-zinc-400">{presets.length}/{planLimit ?? "∞"}</span>
-      <Select value={selected} onChange={(event) => apply(event.target.value)} className="min-w-36 flex-1 py-1.5 text-[12.5px]">
+      <span className="px-1 text-[11px] font-bold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">My presets</span>
+      <span className="font-mono text-[10px] text-zinc-600 dark:text-zinc-400">{presets.length}/{planLimit ?? "∞"}</span>
+      <Select aria-label="Choose a saved preset" value={selected} onChange={(event) => apply(event.target.value)} className="min-w-36 flex-1 py-1.5 text-[12.5px]">
         <option value="">Choose a local preset…</option>
         {presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
       </Select>
@@ -106,7 +106,7 @@ export function PresetControl({
         <input type="file" accept=".json,application/json" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) importPreset(file); event.target.value = ""; }} />
       </label>
       {error && <span className="w-full px-1 text-[11px] text-red-500">{error}</span>}
-      <span className="w-full px-1 text-[11px] text-zinc-400">Configuration only. Tool input and sensitive values are never saved.</span>
+      <span className="w-full px-1 text-[11px] text-zinc-600 dark:text-zinc-400">Configuration only. Tool input and sensitive values are never saved.</span>
     </div>
   );
 }

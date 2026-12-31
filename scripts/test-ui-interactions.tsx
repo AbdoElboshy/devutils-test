@@ -28,7 +28,7 @@ const subscribe = platform.auth.subscribe;
 };
 try {
   const view = render(<PlatformAuthProvider><Header route="/" onNav={() => {}} onOpenSearch={() => {}} /></PlatformAuthProvider>);
-  const button = await view.findByRole("button", { name: "Account menu" });
+  const button = await view.findByRole("button", { name: /^Account menu/ });
   fireEvent.click(button);
   assert.equal(button.getAttribute("aria-expanded"), "true");
   fireEvent.pointerDown(button);

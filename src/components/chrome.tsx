@@ -94,7 +94,7 @@ export function Header({ route, onNav, onOpenSearch }: { route: string; onNav: (
         </nav>
         <div className="ml-auto flex items-center gap-1">
           <button type="button" onClick={onOpenSearch}
-            className="hidden items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-[13px] text-zinc-500 transition hover:border-zinc-300 hover:text-zinc-700 xl:flex dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:text-zinc-200">
+            className="hidden items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-[13px] text-zinc-600 transition hover:border-zinc-300 hover:text-zinc-700 xl:flex dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:text-zinc-200">
             <Search size={14} />
             <span className="w-36 text-left">Search tools…</span>
             <kbd className="kbd">⌘K</kbd>
@@ -106,7 +106,7 @@ export function Header({ route, onNav, onOpenSearch }: { route: string; onNav: (
           <ThemeToggle />
           {!auth.loading && (auth.user ? (
             <div ref={accountRef} className="relative hidden sm:block">
-              <button ref={accountButtonRef} type="button" onClick={() => setAccountMenu(!accountMenu)} aria-expanded={accountMenu} aria-controls="account-menu" aria-label="Account menu" className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-bold text-lime-300 dark:bg-zinc-100 dark:text-zinc-900" title="Account menu">{auth.user.avatarUrl ? <img src={auth.user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" /> : (auth.user.displayName || auth.user.email || "U").slice(0, 2).toUpperCase()}</button>
+              <button ref={accountButtonRef} type="button" onClick={() => setAccountMenu(!accountMenu)} aria-expanded={accountMenu} aria-controls="account-menu" aria-label={`Account menu ${(auth.user.displayName || auth.user.email || "U").slice(0, 2).toUpperCase()}`} className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-bold text-lime-300 dark:bg-zinc-100 dark:text-zinc-900" title="Account menu">{auth.user.avatarUrl ? <img src={auth.user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" /> : <span aria-hidden="true">{(auth.user.displayName || auth.user.email || "U").slice(0, 2).toUpperCase()}</span>}</button>
               {accountMenu && <div id="account-menu" className="absolute right-0 top-10 w-52 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-950">
                 <div className="border-b border-zinc-100 px-2.5 py-2 dark:border-zinc-800"><p className="truncate text-[12.5px] font-semibold">{auth.user.displayName || "DevUtils user"}</p><p className="truncate text-[10.5px] text-zinc-400">{auth.user.email}</p></div>
                 {[["Dashboard", "/account"], ["Profile", "/account/profile"], ["Favorites", "/account/favorites"], ...(isAdmin ? [["Admin", "/admin"]] as [string, string][] : []), ["Settings", "/account/settings"]].map(([label, path]) => <button key={path} type="button" onClick={() => { onNav(path); setAccountMenu(false); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] hover:bg-zinc-100 dark:hover:bg-zinc-800">{label === "Admin" && <ShieldCheck size={13} className="text-emerald-600" />}{label}</button>)}

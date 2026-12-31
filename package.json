@@ -18,7 +18,8 @@
     "test:mysql-config": "node scripts/test-mysql-config.mjs",
     "test:billing-unavailable": "node scripts/test-billing-unavailable.mjs",
     "test:prelaunch-sql": "node scripts/test-prelaunch-sql.mjs",
-    "test:ui-interactions": "tsx scripts/test-ui-interactions.tsx"
+    "test:ui-interactions": "tsx scripts/test-ui-interactions.tsx",
+    "test:browser-ui": "node scripts/test-browser-ui.mjs"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
@@ -46,8 +47,10 @@
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "5.1.1",
+    "axe-core": "^4.14.1",
     "jsdom": "^31.3.0",
     "mysql2": "^3.27.0",
+    "playwright-core": "^1.66.1",
     "tailwindcss": "4.1.17",
     "tsx": "^4.23.13",
     "typescript": "5.9.3",

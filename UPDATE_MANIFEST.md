@@ -1,5 +1,13 @@
 # Update Manifest — corrected release candidate
 
+
+## Mobile users and browser accessibility — 2026-12-02
+
+- Modified: `src/pages/admin.tsx`, `src/pages/account.tsx`, `src/components/chrome.tsx`, `src/components/presets.tsx`, `src/components/ui.tsx`, `scripts/test-ui-interactions.tsx`, `package.json`, `package-lock.json`, `UPDATE_MANIFEST.md`. Added: `scripts/test-browser-ui.mjs`. No deletions, database, API or runtime environment changes; Playwright Core and axe-core are development dependencies.
+- Users now display stacked details and visible actions on phones; desktop retains a table. Improved labels and scoped contrast issues detected during the review.
+- Local Chromium smoke with synthetic API fixtures: six routes, four widths (320/375/768/1440), light and dark; search focus/Escape, account outside-click, mobile action visibility and confirmation dismissal. Automated axe WCAG-tagged checks ran on four routes at 320 and 1440 in both themes. To repeat, run a local Vite server and set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` before `UI_AXE=1 npm run test:browser-ui`. These are limited automated checks, not a full accessibility audit, screen-reader test, live authentication/authorization test or production validation.
+- Local UI, server (241), verification (392), site-theme, favorites, billing quarantine, synthetic SQL, TypeScript and build passed; `npm audit --omit=dev` reported zero vulnerabilities. Not deployed; no production data modified.
+
 ## Tool safety and accessibility — 2026-12-02
 
 - Modified: `server/lib.mjs`, `server/index.mjs`, `scripts/test-server.mjs`, `src/App.tsx`, `src/components/chrome.tsx`, `src/index.css`, `CHANGELOG.md`, `PROJECT_STATUS.md`, `UPDATE_MANIFEST.md`, `docs/IMPLEMENTATION_REPORT.md`. No additions, deletions, migrations, environment or dependency changes. Server tests 241, verification 392, theme/favorites tests, TypeScript, build and npm audit passed. Concurrent updates and live Supabase/browser tests remain outstanding.

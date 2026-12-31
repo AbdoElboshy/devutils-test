@@ -268,7 +268,7 @@ return <div className="space-y-4">
           <div className="min-w-0">
             <button type="button" onClick={() => setOpenId(openId === collection.id ? null : collection.id)} className="text-left text-[14px] font-bold hover:text-emerald-700 dark:hover:text-emerald-300">{collection.name}</button>
             {collection.description && <p className="mt-0.5 text-[12.5px] text-zinc-500">{collection.description}</p>}
-            <p className="mt-0.5 text-[11px] text-zinc-400">Updated {new Date(collection.updatedAt).toLocaleDateString()}</p>
+            <p className="mt-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">Updated {new Date(collection.updatedAt).toLocaleDateString()}</p>
           </div>
           <div className="flex items-center gap-2">
             <Btn variant="ghost" onClick={() => setOpenId(openId === collection.id ? null : collection.id)}>{openId === collection.id ? "Hide items" : "Show items"}</Btn>
