@@ -10,17 +10,36 @@ import { cn } from "../utils/cn";
 
 /* ---------- hooks ---------- */
 
+export function setThemePreference(value: "light" | "dark" | "system") {
+  try { localStorage.setItem("du:theme", JSON.stringify(value)); } catch { /* storage unavailable */ }
+  window.dispatchEvent(new CustomEvent("du:theme-preference", { detail: value }));
+}
+
 export function usePreferenceStorage<T>(key: "du:theme", initial: T): [T, (v: T | ((p: T) => T)) => void] {
-  const [val, setVal] = useState<T>(() => {
+  const read = useCallback((): T => {
     try { const raw = localStorage.getItem(key); return raw !== null ? JSON.parse(raw) as T : initial; } catch { return initial; }
-  });
+  }, [key, initial]);
+  const [val, setVal] = useState<T>(read);
+  const current = useRef(val);
+  useEffect(() => { current.current = val; }, [val]);
+  useEffect(() => {
+    const sameTab = (event: Event) => {
+      const next = (event as CustomEvent<T>).detail;
+      current.current = next; setVal(next);
+    };
+    const otherTab = (event: StorageEvent) => {
+      if (event.key === key || event.key === null) { const next = read(); current.current = next; setVal(next); }
+    };
+    window.addEventListener("du:theme-preference", sameTab);
+    window.addEventListener("storage", otherTab);
+    return () => { window.removeEventListener("du:theme-preference", sameTab); window.removeEventListener("storage", otherTab); };
+  }, [key, read]);
   const set = useCallback((v: T | ((p: T) => T)) => {
-    setVal((prev) => {
-      const next = typeof v === "function" ? (v as (p: T) => T)(prev) : v;
-      try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* noop */ }
-      return next;
-    });
-  }, [key]);
+    const next = typeof v === "function" ? (v as (p: T) => T)(current.current) : v;
+    current.current = next;
+    setVal(next);
+    setThemePreference(next as "light" | "dark" | "system");
+  }, []);
   return [val, set];
 }
 

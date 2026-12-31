@@ -17,7 +17,8 @@
     "test:mysql-integration": "node scripts/test-mysql-integration.mjs",
     "test:mysql-config": "node scripts/test-mysql-config.mjs",
     "test:billing-unavailable": "node scripts/test-billing-unavailable.mjs",
-    "test:prelaunch-sql": "node scripts/test-prelaunch-sql.mjs"
+    "test:prelaunch-sql": "node scripts/test-prelaunch-sql.mjs",
+    "test:ui-interactions": "tsx scripts/test-ui-interactions.tsx"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
@@ -35,15 +36,17 @@
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "tailwind-merge": "3.4.0",
-    "ws": "^8.22.0"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "@tailwindcss/vite": "4.1.17",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "22.19.17",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "5.1.1",
+    "jsdom": "^31.3.0",
     "mysql2": "^3.27.0",
     "tailwindcss": "4.1.17",
     "tsx": "^4.23.13",

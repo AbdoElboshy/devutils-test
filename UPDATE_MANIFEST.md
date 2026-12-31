@@ -205,3 +205,16 @@ provider-side and database state are not backed up or restored by that revert.
   Google mirror, AWS ECR and Docker Hub in order. The integration test still
   fails if no image is available or the database/test fails; no test is skipped.
   CI-only container uses loopback port 33306 and is removed after the job.
+
+## UI/UX second slice
+
+- `src/components/ui.tsx`, `src/pages/account.tsx`: synchronize a saved profile
+  theme with the header in the same tab and when another tab changes its local
+  preference; oversized avatar rejection no longer leaves the upload button busy.
+- `scripts/test-ui-interactions.tsx`, `package.json`, `package-lock.json`,
+  `.github/workflows/ci.yml`: jsdom interaction tests for menu dismissal, Escape
+  focus, theme synchronization, and collection failure/retry. These are DOM tests,
+  not real-browser layout, accessibility, or deployed Supabase tests. jsdom 31
+  requires Node 22.22.2 or newer in the Node 22 line.
+- `package.json`/lock: update `ws` to 8.23.4 after a new production advisory was
+  reported. Review and test this dependency update along with the UI changes.

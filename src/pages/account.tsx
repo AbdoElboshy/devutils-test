@@ -5,7 +5,7 @@ import { useAuth } from "../platform/auth-context";
 import { TOOL_MAP, type Tool } from "../lib/registry";
 import { WORKFLOW_TEMPLATES } from "../data/workflows";
 import { INTEGRATIONS } from "../data/integrations";
-import { Btn, Check, ErrorCallout, Field, Panel, Select, Stat, TextInput } from "../components/ui";
+import { Btn, Check, ErrorCallout, Field, Panel, Select, Stat, TextInput, setThemePreference } from "../components/ui";
 import { AccountUnavailable } from "./auth";
 import { cn } from "../utils/cn";
 import { getPrivacyPreferences, setPrivacyPreferences } from "../platform/privacy";
@@ -178,7 +178,7 @@ function PinnedToolsPanel({ pinned, onNav, onReload }: { pinned: PinnedTool[]; o
   );
 }
 
-function CollectionsSection({ collections, onReload }: { collections: Collection[]; onReload: () => Promise<void> }) {
+export function CollectionsSection({ collections, onReload }: { collections: Collection[]; onReload: () => Promise<void> }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [message, setMessage] = useState("");
@@ -308,12 +308,13 @@ function LocalMergePanel() {
   return <Panel className="mt-4 p-4"><h3 className="text-[13px] font-bold">Local data found on this device</h3><p className="mt-1 text-[12.5px] text-zinc-500">{preview.favorites} favorites · {preview.recentTools} recent tools · {preview.workflows} workflows · {preview.presets} presets. Merge is additive and never overwrites cloud records.</p><Btn className="mt-3" onClick={() => { void platform.merge?.merge().then((count) => setMessage(`Merged ${count.favorites + count.recentTools + count.workflows + count.presets} local records.`)).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Merge failed.")); }}>Review and merge into account</Btn>{message && <p className="mt-2 text-[12px] text-emerald-600">{message}</p>}</Panel>;
 }
 
-function ProfileSection({ value, email, emailVerified: _emailVerified, onSaved }: { value: Profile; email: string; emailVerified: boolean; onSaved: () => Promise<void> }) {
+export function ProfileSection({ value, email, emailVerified: _emailVerified, onSaved }: { value: Profile; email: string; emailVerified: boolean; onSaved: () => Promise<void> }) {
   const [profile, setProfile] = useState(value); const [nextEmail, setNextEmail] = useState(email); const [message, setMessage] = useState(""); const [error, setError] = useState(""); const [busy, setBusy] = useState(false); const [avatarBusy, setAvatarBusy] = useState(false); const [avatarError, setAvatarError] = useState(""); const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const uploadAvatar = async (file: File) => {
     setAvatarBusy(true); setError(""); setMessage(""); setAvatarError("");
     if (file.size > 5 * 1024 * 1024) {
       setAvatarError(`That image is ${(file.size / (1024 * 1024)).toFixed(1)} MB — 5 MB or smaller, please.`);
+      setAvatarBusy(false);
       return;
     }
     try {
@@ -324,7 +325,7 @@ function ProfileSection({ value, email, emailVerified: _emailVerified, onSaved }
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Avatar upload failed."); }
     finally { setAvatarBusy(false); }
   };
-  const save = async () => { setBusy(true); setError(""); setMessage(""); try { if (!platform.profile) throw new Error("Profile backend unavailable."); await platform.profile.save(profile); await platform.auth.updateProfileMetadata({ displayName: profile.displayName ?? "", avatarUrl: profile.avatarUrl }); if (nextEmail !== email) await platform.auth.updateEmail(nextEmail); try { localStorage.setItem("du:theme", JSON.stringify(profile.theme ?? "system")); } catch { /* noop */ } await onSaved(); setMessage(nextEmail !== email ? "Profile saved. Confirm your new email address to complete the email change." : "Profile saved."); } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save profile."); } finally { setBusy(false); } };
+  const save = async () => { setBusy(true); setError(""); setMessage(""); try { if (!platform.profile) throw new Error("Profile backend unavailable."); await platform.profile.save(profile); await platform.auth.updateProfileMetadata({ displayName: profile.displayName ?? "", avatarUrl: profile.avatarUrl }); if (nextEmail !== email) await platform.auth.updateEmail(nextEmail); setThemePreference(profile.theme ?? "system"); await onSaved(); setMessage(nextEmail !== email ? "Profile saved. Confirm your new email address to complete the email change." : "Profile saved."); } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save profile."); } finally { setBusy(false); } };
   return <Panel className="p-5"><h2 className="text-[15px] font-extrabold">Profile</h2><div className="mt-4 grid gap-3 sm:grid-cols-2"><Field label="Name"><TextInput value={profile.displayName ?? ""} onChange={(event) => setProfile({ ...profile, displayName: event.target.value })} /></Field><Field label="Email"><TextInput type="email" value={nextEmail} onChange={(event) => setNextEmail(event.target.value)} /></Field><div className="sm:col-span-2 flex items-center gap-4 rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-900/60"><div className="relative shrink-0">{profile.avatarUrl ? <img src={profile.avatarUrl} alt="Avatar" className="size-14 rounded-full object-cover ring-2 ring-zinc-200 dark:ring-zinc-700" /> : <div className="size-14 rounded-full bg-zinc-200 flex items-center justify-center dark:bg-zinc-800"><UserRound size={22} className="text-zinc-400" /></div>}{avatarBusy && <span className="absolute inset-0 rounded-full bg-zinc-950/40 flex items-center justify-center"><Loader2 size={16} className="animate-spin text-white" /></span>}</div><div className="min-w-0 flex-1"><p className="text-[13px] font-semibold">Avatar</p><p className="text-[11.5px] text-zinc-500">PNG, JPEG, WebP or GIF — up to 5 MB. Or paste a URL in the field below.</p><div className="mt-2 flex flex-wrap items-center gap-2"><Btn variant="primary" className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 text-[12.5px]" onClick={() => avatarInputRef.current?.click()} disabled={avatarBusy}>{avatarBusy ? <span className="inline-flex items-center gap-1.5"><Loader2 size={13} className="animate-spin" />Uploading…</span> : <span className="inline-flex items-center gap-1.5"><Camera size={13} />Upload photo</span>}</Btn>{profile.avatarUrl ? <Btn variant="ghost" className="px-2.5 py-1.5 text-[12.5px] text-zinc-500" onClick={() => { setProfile({ ...profile, avatarUrl: "" }); }}>Remove</Btn> : null}</div></div><input ref={avatarInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadAvatar(file); event.target.value = ""; }} /></div>{avatarError && <p className="sm:col-span-2 text-[12px] font-medium text-red-600">{avatarError}</p>}<Field label="Avatar URL" hint="Optional — paste an HTTPS image URL instead of uploading."><TextInput value={profile.avatarUrl ?? ""} onChange={(event) => setProfile({ ...profile, avatarUrl: event.target.value })} /></Field><Field label="Timezone"><TextInput value={profile.timezone ?? "UTC"} onChange={(event) => setProfile({ ...profile, timezone: event.target.value })} /></Field><Field label="Locale"><TextInput value={profile.locale ?? "en"} onChange={(event) => setProfile({ ...profile, locale: event.target.value })} /></Field><Field label="Theme"><Select value={profile.theme ?? "system"} onChange={(event) => setProfile({ ...profile, theme: event.target.value as Profile["theme"] })}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></Select></Field></div>{error && <div className="mt-3"><ErrorCallout title="Cannot save profile" message={error} /></div>}{message && <p className="mt-3 text-[13px] text-emerald-600">{message}</p>}<Btn variant="primary" className="mt-4" onClick={save} disabled={busy}>{busy ? "Saving…" : "Save profile"}</Btn></Panel>;
 }
 
