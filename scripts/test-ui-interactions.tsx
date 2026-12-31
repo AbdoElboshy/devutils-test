@@ -381,6 +381,29 @@ try {
     (platform.auth as any).signOut = previousSignOut;
     cleanup();
   }
+  const { LocalMergePanel } = await import("../src/pages/account");
+  const oldConfirmMerge = window.confirm;
+  const oldSubscribeMerge = platform.auth.subscribe;
+  let mergeCalls = 0;
+  let finishMerge!: (value: { favorites: number; recentTools: number; workflows: number; presets: number }) => void;
+  try {
+    (platform.auth as any).subscribe = (listener: (user: unknown) => void) => { listener({ id: "merge-user", email: "merge@example.invalid" }); return () => {}; };
+    const service = { preview: async () => ({ favorites: 1, recentTools: 0, workflows: 1, presets: 0 }), merge: (id: string) => { assert.equal(id, "merge-user"); mergeCalls++; return new Promise(resolve => { finishMerge = resolve; }); } };
+    window.confirm = () => false;
+    const mergeView = render(<PlatformAuthProvider><LocalMergePanel mergeService={service as any} /></PlatformAuthProvider>);
+    const button = await mergeView.findByRole("button", { name: "Review and merge into account" });
+    fireEvent.click(button); assert.equal(mergeCalls, 0);
+    window.confirm = () => true;
+    fireEvent.click(button); fireEvent.click(button);
+    assert.equal(mergeCalls, 1);
+    assert.equal((mergeView.getByRole("button", { name: "Merging…" }) as HTMLButtonElement).disabled, true);
+    await act(async () => finishMerge({ favorites: 1, recentTools: 0, workflows: 1, presets: 0 }));
+    assert.match(mergeView.getByRole("status").textContent!, /Local data remains/);
+  } finally {
+    window.confirm = oldConfirmMerge;
+    (platform.auth as any).subscribe = oldSubscribeMerge;
+    cleanup();
+  }
   const { PinnedToolsPanel } = await import("../src/pages/account");
   const originalReorder = platform.pinned.reorder;
   let rejectReorder!: (cause: Error) => void;

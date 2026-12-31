@@ -339,12 +339,30 @@ function AccountBlock({ title, empty, children }: { title: string; empty: string
   return <Panel className="p-4"><h3 className="text-[13px] font-bold">{title}</h3><div className="mt-2">{hasChildren ? children : <p className="rounded-lg border border-dashed border-zinc-300 p-4 text-center text-[12.5px] text-zinc-500 dark:border-zinc-700">{empty}</p>}</div></Panel>;
 }
 
-function LocalMergePanel() {
+export function LocalMergePanel({ mergeService = platform.merge }: { mergeService?: typeof platform.merge }) {
+  const auth = useAuth();
   const [preview, setPreview] = useState<{ favorites: number; recentTools: number; workflows: number; presets: number } | null>(null);
   const [message, setMessage] = useState("");
-  useEffect(() => { void platform.merge?.preview().then(setPreview); }, []);
-  if (!preview || preview.favorites + preview.recentTools + preview.workflows + preview.presets === 0) return null;
-  return <Panel className="mt-4 p-4"><h3 className="text-[13px] font-bold">Local data found on this device</h3><p className="mt-1 text-[12.5px] text-zinc-500">{preview.favorites} favorites · {preview.recentTools} recent tools · {preview.workflows} workflows · {preview.presets} presets. Merge is additive and never overwrites cloud records.</p><Btn className="mt-3" onClick={() => { void platform.merge?.merge().then((count) => setMessage(`Merged ${count.favorites + count.recentTools + count.workflows + count.presets} local records.`)).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Merge failed.")); }}>Review and merge into account</Btn>{message && <p className="mt-2 text-[12px] text-emerald-600">{message}</p>}</Panel>;
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  useEffect(() => {
+    let active = true;
+    void mergeService?.preview().then((value) => { if (active) setPreview(value); }).catch(() => { if (active) setMessage("Could not inspect local data."); });
+    return () => { active = false; };
+  }, [mergeService]);
+  if (!preview && !message) return null;
+  if (preview && preview.favorites + preview.recentTools + preview.workflows + preview.presets === 0 && !message) return null;
+  const merge = async () => {
+    if (!auth.user || !mergeService || busyRef.current) return;
+    if (!window.confirm(`Copy local data into ${auth.user.email || "the current account"}? Workflows and presets become new copies, recent timestamps may change, and this process cannot automatically roll back if it stops.`)) return;
+    busyRef.current = true; setBusy(true); setMessage("");
+    try {
+      const count = await mergeService.merge(auth.user.id);
+      setMessage(`Processed ${count.favorites} favorites, ${count.recentTools} recent tools, ${count.workflows} workflow copies and ${count.presets} preset copies. Refresh the dashboard to see changes. Local data remains on this device.`);
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Merge could not be confirmed; inspect the account before retrying."); }
+    finally { busyRef.current = false; setBusy(false); }
+  };
+  return <Panel className="mt-4 p-4"><h3 className="text-[13px] font-bold">Local data found on this device</h3>{preview && <p className="mt-1 text-[12.5px] text-zinc-500">{preview.favorites} favorites · {preview.recentTools} recent tools · {preview.workflows} workflows · {preview.presets} presets. Workflows and presets are copied with new IDs; repeated merges can create additional copies. Recent tool timestamps can change.</p>}<Btn className="mt-3" disabled={!preview || busy} onClick={() => { void merge(); }}>{busy ? "Merging…" : "Review and merge into account"}</Btn>{message && <p role="status" className="mt-2 text-[12px] text-zinc-700 dark:text-zinc-300">{message}</p>}</Panel>;
 }
 
 export function ProfileSection({ value, email, emailVerified: _emailVerified, onSaved }: { value: Profile; email: string; emailVerified: boolean; onSaved: () => Promise<void> }) {

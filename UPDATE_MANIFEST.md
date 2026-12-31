@@ -1,6 +1,14 @@
 # Update Manifest — corrected release candidate
 
 
+## Safer local-to-account merge — 2026-12-02
+
+- Modified: `.github/workflows/ci.yml`, `package.json`, `src/platform/account-sync.ts`, `src/platform/index.ts`, `src/pages/account.tsx`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`. Added: `scripts/test-local-merge.ts`. No deleted files, dependencies, schema, API or environment changes.
+- Merge now requires account-specific confirmation, blocks duplicate clicks, creates new workflow/preset IDs, remaps workflow favorites to copies, deduplicates repeated favorites/recent tools, and reports processed counts and uncertain partial outcomes. Local data is not deleted. Repeated merges can create additional copies and recent timestamps may change.
+- The service observes auth identity/revision before and after each asynchronous operation, preventing later writes when it has observed an account switch. It cannot cancel an already dispatched request or guarantee detection of an unobserved cross-tab cookie change; real multi-account authorization remains essential. Copy IDs are checked against pre-read IDs but underlying upserts are not atomic create-only operations. Merge uses the previously added `/api/account/favorites/ensure` endpoint, so server and client must be deployed together.
+- Mocked tests cover session changes, partial results, mapped references, duplicates and confirmation/duplicate-click behavior. Real accounts, multi-tab races, Supabase/RLS, full recovery and transactionality are not established. No production changes.
+
+
 ## Pinned-tool reorder candidate — 2026-12-02
 
 - Modified: `.github/workflows/ci.yml`, `package.json`, `scripts/test-ui-interactions.tsx`, `server/index.mjs`, `src/pages/account.tsx`, `UPDATE_MANIFEST.md`. Added: `server/pinned-reorder.mjs`, `scripts/test-pinned-reorder-http.mjs`, `scripts/test-pinned-reorder-sql.mjs`, `docs/security/pinned-reorder-candidate.sql`, `docs/security/PINNED_REORDER_CANDIDATE.md`. No deleted files or dependency changes.

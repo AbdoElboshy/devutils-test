@@ -30,7 +30,7 @@ export const platform = Object.freeze({
   usage: cloud?.usage ?? null,
   audit: cloud?.audit ?? null,
   integrations: integrations as IntegrationRepository | null,
-  merge: cloud ? new AccountMergeService(localFavorites, localRecentTools, localWorkflows, localPresets, cloud.favorites, cloud.recentTools, cloud.workflows, cloud.presets) : null,
+  merge: cloud ? new AccountMergeService(auth, localFavorites, localRecentTools, localWorkflows, localPresets, cloud.favorites, cloud.recentTools, cloud.workflows, cloud.presets) : null,
   operations,
 });
 

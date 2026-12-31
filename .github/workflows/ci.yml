@@ -29,6 +29,7 @@ jobs:
       - run: npm run test:account-scope
       - run: npm run test:favorite-ensure
       - run: npm run test:account-import
+      - run: npm run test:local-merge
       - run: npm run test:pinned-reorder-sql
       - run: npm run test:pinned-reorder-http
       - run: npm run test:site-theme

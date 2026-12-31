@@ -25,7 +25,8 @@
     "test:favorite-ensure": "node scripts/test-favorite-ensure.mjs",
     "test:account-import": "tsx scripts/test-account-import.ts",
     "test:pinned-reorder-sql": "node scripts/test-pinned-reorder-sql.mjs",
-    "test:pinned-reorder-http": "node scripts/test-pinned-reorder-http.mjs"
+    "test:pinned-reorder-http": "node scripts/test-pinned-reorder-http.mjs",
+    "test:local-merge": "tsx scripts/test-local-merge.ts"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
