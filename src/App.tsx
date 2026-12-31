@@ -230,7 +230,7 @@ function RouteView({ route, onNav, onSearch }: { route: string; onNav: (p: strin
     case "tools": return <AllTools onNav={onNav} />;
     case "workflows": return <WorkflowsPage onNav={onNav} />;
     case "api_testing": return <ApiTestingPage onNav={onNav} />;
-    case "auth": return <AuthPage mode={c.mode} onNav={onNav} />;
+    case "auth": return <AuthPage key={c.mode} mode={c.mode} onNav={onNav} />;
     case "admin": return <AdminPage section={c.section} onNav={onNav} />;
     case "account": return <AccountPage section={c.section} onNav={onNav} />;
     case "categories": return <AllCategories onNav={onNav} />;

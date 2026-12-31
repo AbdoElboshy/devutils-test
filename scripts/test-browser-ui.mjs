@@ -34,10 +34,12 @@ for (const scheme of ['light', 'dark']) for (const viewport of [{width:320,heigh
  });
  const page=await context.newPage();
  const errors=[]; page.on('pageerror',e=>errors.push(e.message));
- for (const path of ['/','/tools','/admin/users','/account/collections','/workflows','/json']) {
+ for (const path of ['/','/tools','/admin/users','/account/collections','/workflows','/json','/login','/signup','/forgot-password']) {
   await page.goto(base+path,{waitUntil:'domcontentloaded'}); await page.waitForTimeout(750);
   const metrics=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth,title:document.title,h1:document.querySelector('h1')?.textContent}));
   results.push({viewport:viewport.width,path,...metrics,overflow:metrics.scroll>metrics.width+1});
+  if (path === '/login') { assert.equal(await page.getByLabel('Email').count(), 1); assert.equal(await page.getByLabel('Password', { exact: true }).count(), 1); }
+  if (path === '/signup') assert.equal(await page.getByLabel('Confirm password').count(), 1);
   if (path === '/admin/users') await page.getByText('user0@example.invalid').waitFor();
   if (path === '/account/collections') await page.getByText('Example collection').waitFor();
   if (process.env.UI_AXE === '1' && [320,1440].includes(viewport.width) && ['/', '/admin/users', '/account/collections', '/json'].includes(path)) {

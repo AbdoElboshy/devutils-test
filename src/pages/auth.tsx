@@ -47,7 +47,7 @@ export function AuthPage({ mode, onNav }: { mode: AuthMode; onNav: (route: strin
         if (password !== confirm) throw new Error("Passwords do not match.");
         if (!terms) throw new Error("Accept the Terms and Privacy Policy to continue.");
         const result = await platform.auth.signUp({ name: name.trim(), email: email.trim(), password, emailRedirectTo: redirect("/verify-email") });
-        if (result.verificationRequired) setMessage("Check your email to verify your account. The confirmation link returns you to DevUtils.");
+        if (result.verificationRequired) setMessage("If signup is available for this address, check your email to continue. The confirmation link returns you to DevUtils.");
         else { await auth.refresh(); onNav("/account"); }
       } else if (mode === "forgot") {
         await platform.auth.requestPasswordReset(email.trim(), redirect("/reset-password"));
@@ -56,19 +56,19 @@ export function AuthPage({ mode, onNav }: { mode: AuthMode; onNav: (route: strin
         if (!checks.every((check) => check.valid)) throw new Error("Password does not meet all requirements.");
         if (password !== confirm) throw new Error("Passwords do not match.");
         await platform.auth.updatePassword(password);
-        try { sessionStorage.setItem("du:auth:notice", "Password updated and previous sessions invalidated. Sign in with your new password."); } catch { /* noop */ }
+        try { sessionStorage.setItem("du:auth:notice", "Password updated. Sign in with your new password."); } catch { /* noop */ }
         onNav("/login");
       } else {
         if (!email.trim()) throw new Error("Enter the email address used during signup.");
         await platform.auth.resendVerification(email.trim(), redirect("/verify-email"));
-        setMessage("A new verification email has been sent.");
+        setMessage("If verification is pending for that address, a new email has been sent.");
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Authentication request failed."); }
     finally { setBusy(false); }
   };
 
   const heading = { login: "Sign in to DevUtils", signup: "Create your account", forgot: "Reset your password", reset: "Choose a new password", verify: "Verify your email" }[mode];
-  const sub = { login: "Keep workflows, presets and favorites available across devices.", signup: "Core tools stay free and work without an account.", forgot: "We will send a secure, single-use recovery link.", reset: "Use a strong password you do not reuse elsewhere.", verify: auth.user ? "Your email is verified and your session is active." : "Open the confirmation link from your inbox, or request a new one." }[mode];
+  const sub = { login: "Keep workflows, presets and favorites available across devices.", signup: "Core tools stay free and work without an account.", forgot: "We will send a secure, single-use recovery link.", reset: "Use a strong password you do not reuse elsewhere.", verify: auth.user?.emailVerified ? "Your email is verified and your session is active." : "Open the confirmation link from your inbox, or request a new one." }[mode];
 
   return (
     <div className="mx-auto w-full max-w-md px-4 pb-24 pt-12 sm:px-6">
@@ -77,7 +77,7 @@ export function AuthPage({ mode, onNav }: { mode: AuthMode; onNav: (route: strin
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600/10 text-emerald-700 dark:text-emerald-300">{mode === "verify" ? <Mail size={19} /> : mode === "forgot" || mode === "reset" ? <KeyRound size={19} /> : <LockKeyhole size={19} />}</div>
         <h1 className="mt-4 text-2xl font-extrabold tracking-tight">{heading}</h1>
         <p className="mt-1 text-[13.5px] leading-relaxed text-zinc-500">{sub}</p>
-        {auth.user && mode === "verify" ? (
+        {auth.user?.emailVerified && mode === "verify" ? (
           <div className="mt-5"><div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-[13px] text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200"><Check size={15} className="mr-1 inline" /> Verified as {auth.user.email}</div><Btn variant="primary" className="mt-3 w-full" onClick={() => onNav("/account")}>Open dashboard</Btn></div>
         ) : (
           <form className="mt-5 space-y-3" onSubmit={submit}>
@@ -91,7 +91,7 @@ export function AuthPage({ mode, onNav }: { mode: AuthMode; onNav: (route: strin
             {mode === "login" && <div className="flex items-center justify-between"><CheckControl label="Keep me signed in" checked={remember} onChange={setRemember} /><button type="button" onClick={() => onNav("/forgot-password")} className="text-[12.5px] font-medium text-emerald-700 dark:text-emerald-300">Forgot password?</button></div>}
             {mode === "signup" && <CheckControl label="I accept the Terms and Privacy Policy" checked={terms} onChange={setTerms} />}
             {error && <ErrorCallout title="Request failed" message={error} />}
-            {message && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-[13px] text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200"><ShieldCheck size={14} className="mr-1 inline" />{message}</div>}
+            {message && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-[13px] text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200"><ShieldCheck size={14} className="mr-1 inline" />{message}</div>}
             <Btn type="submit" variant="primary" className="w-full" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in" : mode === "signup" ? "Create account" : mode === "reset" ? "Update password" : mode === "verify" ? "Resend verification" : "Send reset link"}</Btn>
           </form>
         )}

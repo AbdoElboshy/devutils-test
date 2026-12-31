@@ -202,7 +202,153 @@ try {
     (platform.workflows as any).remove = originalRemove;
     window.confirm = originalConfirm;
   }
-  console.log("UI interactions passed: menus, dialogs, tabs, account loading, API-key feedback and deletion safeguards.");
+  cleanup();
+  const { WorkflowsPage } = await import("../src/pages/workflows");
+  const workflowSubscribe = platform.workflows.subscribe;
+  const workflowSave = platform.workflows.save;
+  const favoriteSubscribe = platform.favorites.subscribe;
+  const originalWorkflow = { id: "original", name: "Existing flow", description: "Keep me", steps: [{ id: "s1", operationId: "json.validate", label: "Validate" }], source: "custom", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", version: 1 };
+  const writes: any[] = [];
+  let failSave = false;
+  let finishSave: (() => void) | undefined;
+  try {
+    (platform.workflows as any).subscribe = (listener: (items: unknown[]) => void) => { listener([originalWorkflow]); return () => {}; };
+    (platform.favorites as any).subscribe = (listener: (items: unknown[]) => void) => { listener([]); return () => {}; };
+    (platform.workflows as any).save = async (item: unknown) => {
+      writes.push(item);
+      if (failSave) throw new Error("Storage unavailable");
+      await new Promise<void>(resolve => { finishSave = resolve; });
+      return item;
+    };
+    const page = render(<PlatformAuthProvider><WorkflowsPage onNav={() => {}} /></PlatformAuthProvider>);
+    fireEvent.click(await page.findByRole("button", { name: "Existing flow" }));
+    fireEvent.click(page.getByRole("button", { name: "New" }));
+    fireEvent.change(page.getByLabelText("Workflow name"), { target: { value: "Brand new flow" } });
+    fireEvent.click(page.getByRole("button", { name: "Save workflow" }));
+    assert.equal(writes.length, 1);
+    assert.notEqual(writes[0].id, originalWorkflow.id);
+    assert.equal(writes[0].name, "Brand new flow");
+    assert.equal((page.getByRole("button", { name: "Saving…" }) as HTMLButtonElement).disabled, true);
+    await act(async () => finishSave!());
+    fireEvent.click(page.getByRole("button", { name: "Existing flow" }));
+    fireEvent.click(page.getByRole("button", { name: "Edit" }));
+    fireEvent.change(page.getByLabelText("Workflow name"), { target: { value: "Edited flow" } });
+    failSave = true;
+    fireEvent.click(page.getByRole("button", { name: "Save workflow" }));
+    await page.findByText("Storage unavailable");
+    assert.equal(writes[1].id, originalWorkflow.id);
+    assert.equal((page.getByLabelText("Workflow name") as HTMLInputElement).value, "Edited flow");
+  } finally {
+    (platform.workflows as any).subscribe = workflowSubscribe;
+    (platform.workflows as any).save = workflowSave;
+    (platform.favorites as any).subscribe = favoriteSubscribe;
+    cleanup();
+  }
+  const { ApiTestingPage } = await import("../src/pages/api-testing");
+  const storageSetItem = dom.window.Storage.prototype.setItem;
+  try {
+    dom.window.Storage.prototype.setItem = () => { throw new Error("Quota exceeded"); };
+    const api = render(<ApiTestingPage onNav={() => {}} />);
+    fireEvent.change(api.getByLabelText("URL"), { target: { value: "https://example.invalid" } });
+    fireEvent.click(api.getByRole("button", { name: "Save to collection" }));
+    assert.ok(api.getByRole("status").textContent?.includes("Could not save request"));
+    assert.ok(api.getByText("No saved requests yet."));
+    fireEvent.click(api.getByRole("button", { name: "Save environment" }));
+    assert.ok(api.getByRole("status").textContent?.includes("Could not save the environment"));
+  } finally {
+    dom.window.Storage.prototype.setItem = storageSetItem;
+    cleanup();
+  }
+  const { fetchApiResponse } = await import("../src/lib/api-request");
+  const realFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (async (_url: unknown, init: RequestInit) => ({
+      text: () => new Promise((_resolve, reject) => {
+        init.signal!.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+      }),
+    } as Response)) as typeof fetch;
+    await assert.rejects(fetchApiResponse("https://example.invalid", {}, 20), (error: unknown) => error instanceof DOMException && error.name === "AbortError");
+  } finally { globalThis.fetch = realFetch; }
+  const { HttpAuthProvider } = await import("../src/platform/auth");
+  const originalFetch = globalThis.fetch;
+  let signupResult: unknown = { user: { id: "unverified", email: "unverified@example.invalid", emailVerified: false }, verificationRequired: true };
+  const observed: unknown[] = [];
+  let httpAuth: InstanceType<typeof HttpAuthProvider> | undefined;
+  try {
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      const path = String(url);
+      const body = path === "/api/auth/csrf" ? { token: "fixture-csrf" } : path === "/api/auth/me" ? { user: null } : signupResult;
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as typeof fetch;
+    httpAuth = new HttpAuthProvider();
+    const unsubscribe = httpAuth.subscribe((user) => observed.push(user));
+    await waitFor(() => assert.equal(observed.length, 1));
+    const input = { name: "Example", email: "unverified@example.invalid", password: "fixture-only", emailRedirectTo: "https://example.invalid" };
+    const pending = await httpAuth.signUp(input);
+    assert.equal(pending.verificationRequired, true);
+    assert.deepEqual(observed, [null], "An unverified signup must not announce a signed-in session");
+    signupResult = { user: null, verificationRequired: true };
+    assert.equal((await httpAuth.signUp(input)).user, null, "No placeholder account should be fabricated");
+    assert.deepEqual(observed, [null]);
+    signupResult = { user: { id: "verified", emailVerified: true }, verificationRequired: false };
+    await httpAuth.signUp(input);
+    assert.equal((observed[1] as { id: string }).id, "verified");
+    unsubscribe();
+    let resolveOldMe!: (value: Response) => void;
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      if (String(url) === "/api/auth/me") return await new Promise<Response>(resolve => { resolveOldMe = resolve; });
+      return new Response(JSON.stringify(signupResult), { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as typeof fetch;
+    const race = new HttpAuthProvider();
+    const raceEvents: unknown[] = [];
+    const stopRace = race.subscribe(user => raceEvents.push(user));
+    await race.signUp(input);
+    resolveOldMe(new Response(JSON.stringify({ user: null }), { status: 200 }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(raceEvents, [{ id: "verified", emailVerified: true }], "An older session lookup must not overwrite a newer sign-in");
+    stopRace();
+    (race as any).channel?.close();
+  } finally {
+    globalThis.fetch = originalFetch;
+    (httpAuth as any)?.channel?.close();
+  }
+  const { useAuth } = await import("../src/platform/auth-context");
+  const savedGetUser = platform.auth.getUser;
+  let notifyAuth!: (user: any) => void;
+  let resolveRefresh!: (user: any) => void;
+  try {
+    (platform.auth as any).subscribe = (listener: typeof notifyAuth) => { notifyAuth = listener; listener(null); return () => {}; };
+    (platform.auth as any).getUser = () => new Promise(resolve => { resolveRefresh = resolve; });
+    function AuthRaceHarness() {
+      const auth = useAuth();
+      return <><span>{auth.user?.id ?? "signed out"}</span><button onClick={() => { void auth.refresh(); }}>Refresh session</button></>;
+    }
+    const view = render(<PlatformAuthProvider><AuthRaceHarness /></PlatformAuthProvider>);
+    fireEvent.click(view.getByRole("button", { name: "Refresh session" }));
+    act(() => notifyAuth({ id: "new-session" }));
+    await act(async () => resolveRefresh(null));
+    assert.ok(view.getByText("new-session"), "A stale context refresh must not replace a newer auth event");
+  } finally {
+    (platform.auth as any).getUser = savedGetUser;
+    cleanup();
+  }
+  const { AuthPage } = await import("../src/pages/auth");
+  const enabledBeforeAuthTest = platform.auth.enabled;
+  try {
+    (platform.auth as any).enabled = true;
+    (platform.auth as any).subscribe = (callback: (user: unknown) => void) => {
+      callback({ id: "unverified", email: "unverified@example.invalid", emailVerified: false });
+      return () => {};
+    };
+    const verify = render(<PlatformAuthProvider><AuthPage mode="verify" onNav={() => {}} /></PlatformAuthProvider>);
+    assert.ok(await verify.findByRole("button", { name: "Resend verification" }));
+    assert.equal(verify.queryByText(/Verified as/), null);
+  } finally {
+    (platform.auth as any).enabled = enabledBeforeAuthTest;
+    (platform.auth as any).subscribe = subscribe;
+    cleanup();
+  }
+  console.log("UI interactions passed: auth state, menus, dialogs, tabs, account loading, API-key feedback, workflows, API builder and deletion safeguards.");
 } finally {
   (platform.auth as any).subscribe = subscribe;
   cleanup();

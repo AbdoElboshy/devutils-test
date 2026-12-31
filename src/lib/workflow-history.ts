@@ -1,6 +1,6 @@
 // Workflow run history - what ran, when, how long, and what failed.
 // PRIVACY CONTRACT: timestamps, step labels, durations and a short failure
-// message only. Workflow input and output content are never recorded.
+// metadata only. New failures do not persist error messages because they may contain input.
 import type { WorkflowRun } from "../platform/workflows";
 
 const KEY = "du:v1:workflow-run-history";
@@ -44,7 +44,8 @@ export function recordRun(input: { workflowId: string; workflowName: string; run
     completedAt: input.run?.completedAt ?? now,
     durationMs: input.run ? input.run.steps.reduce((sum, result) => sum + result.durationMs, 0) : 0,
     success: Boolean(input.run),
-    failure: input.failure,
+    // Errors can include excerpts of user input; never persist their content.
+    failure: undefined,
     steps: input.run ? input.run.steps.map((result) => ({ label: result.step.label, durationMs: result.durationMs })) : [],
   };
   const others = read().filter((entry) => entry.workflowId !== input.workflowId);

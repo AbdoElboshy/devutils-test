@@ -1,6 +1,28 @@
 # Update Manifest — corrected release candidate
 
 
+## Authentication state correctness — 2026-12-02
+
+- Modified: `src/platform/auth.ts`, `src/platform/auth-context.tsx`, `src/platform/contracts.ts`, `src/pages/auth.tsx`, `src/App.tsx`, `scripts/test-ui-interactions.tsx`, `scripts/test-browser-ui.mjs`, `UPDATE_MANIFEST.md`. No added/deleted files, dependencies, database, server API or environment changes.
+- A signup awaiting email verification no longer emits a signed-in user or fabricates a placeholder account. Session lookups started before newer auth events cannot overwrite them; auth context refreshes also ignore stale results. Verify screen no longer claims unverified users are verified, forms reset between auth modes, and success messages avoid asserting unverified delivery or global session invalidation.
+- Tests use synthetic responses and identities to exercise signup states and delayed-session races; local Chromium includes login, signup, and forgot-password page rendering at four widths in both themes. Existing limited axe audits remain scoped to the four previously listed routes. Live signup, recovery links, real session revocation, authorization and provider delivery require separately controlled end-to-end tests. Not deployed.
+
+
+## API request builder reliability — 2026-12-02
+
+- Modified: `src/pages/api-testing.tsx`, `scripts/test-ui-interactions.tsx`, `UPDATE_MANIFEST.md`; added: `src/lib/api-request.ts`. No deleted files, dependencies, database, API or environment changes.
+- The request timeout now covers response body consumption as well as response headers. Browser storage failures no longer falsely report a request or environment saved, or remove a collection from the UI when deletion was not persisted. Storage status and request errors are announced.
+- Tests simulate a stalled response body and blocked localStorage; no external endpoints, real account data or secrets are used. Full live CORS/server behavior and large-response resource limits remain untested. Not deployed.
+
+
+## Workflow draft safety and privacy — 2026-12-02
+
+- Modified: `src/pages/workflows.tsx`, `src/lib/workflow-history.ts`, `scripts/test-ui-interactions.tsx`, `scripts/verify.ts`, `UPDATE_MANIFEST.md`. No added/deleted files, dependency, database or API changes.
+- Creating a new workflow while a saved workflow is selected now creates a distinct ID instead of overwriting the selected workflow. Edit-save failures retain the draft; duplicate saves are blocked while pending. Workflow action failures are shown rather than silently rejected; editor controls have accessible names.
+- Corrected storage disclosure: signed-in workflows can sync to the account; local version snapshots include configuration. New run-history entries no longer persist exception messages, which can contain input. Existing browser history is not deleted or rewritten; the UI warns that older entries may contain details and offers its existing per-workflow Clear control.
+- Regression tests use mocked repositories and browser fixtures, not production accounts. Real account synchronization, live authorization, screen-reader behavior, and a complete frontend audit remain outstanding. Not deployed.
+
+
 ## Mobile users and browser accessibility — 2026-12-02
 
 - Modified: `src/pages/admin.tsx`, `src/pages/account.tsx`, `src/components/chrome.tsx`, `src/components/presets.tsx`, `src/components/ui.tsx`, `scripts/test-ui-interactions.tsx`, `package.json`, `package-lock.json`, `UPDATE_MANIFEST.md`. Added: `scripts/test-browser-ui.mjs`. No deletions, database, API or runtime environment changes; Playwright Core and axe-core are development dependencies.

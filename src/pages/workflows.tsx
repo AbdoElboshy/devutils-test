@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, BookmarkPlus, Check, Copy, Download, Pencil, Play, Plus, Star, Trash2, Upload, Workflow as WorkflowIcon, X } from "lucide-react";
 import { WORKFLOW_TEMPLATES, type WorkflowTemplate } from "../data/workflows";
 import { displayWorkflowValue, executeWorkflow, type WorkflowRun } from "../platform/workflows";
@@ -27,6 +27,9 @@ export function WorkflowsPage({ onNav }: { onNav: (route: string) => void }) {
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<DraftStep[]>([]);
+  const [draftSourceId, setDraftSourceId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [draftName, setDraftName] = useState("");
   const [draftDescription, setDraftDescription] = useState("");
   const [versions, setVersions] = useState<WorkflowVersionRecord[]>([]);
@@ -64,6 +67,7 @@ export function WorkflowsPage({ onNav }: { onNav: (route: string) => void }) {
     setEditing(true);
     setRun(null);
     setError("");
+    setDraftSourceId(null);
     setDraftName("My workflow");
     setDraftDescription("");
     setDraft([{ id: "s1", operationId: "json.validate", label: "Validate JSON", configText: "" }]);
@@ -73,6 +77,7 @@ export function WorkflowsPage({ onNav }: { onNav: (route: string) => void }) {
     setEditing(true);
     setRun(null);
     setError("");
+    setDraftSourceId(selectedTemplate ? null : selected.id);
     setDraftName(selected.name);
     setDraftDescription(selected.description);
     setDraft(selected.steps.map((step) => ({ id: step.id, operationId: step.operationId, label: step.label, configText: step.config ? JSON.stringify(step.config) : "" })));
@@ -90,19 +95,29 @@ export function WorkflowsPage({ onNav }: { onNav: (route: string) => void }) {
     const issues = validateSteps(steps, knownOperationIds);
     if (issues.length) { setError(issues.slice(0, 3).map((issue) => `Step ${issue.index + 1}: ${issue.message}`).join(" ")); return; }
     if (!draftName.trim()) { setError("Workflow needs a name."); return; }
-    const existing = saved.find((item) => item.id === selected.id);
-    const isTemplate = Boolean(selectedTemplate);
-    const id = existing && !isTemplate ? existing.id : `wf-${Date.now()}`;
-    if (isTemplate || !existing) {
+    const existing = draftSourceId ? saved.find((item) => item.id === draftSourceId) : undefined;
+    if (draftSourceId && !existing) { setError("This workflow is no longer available. Your draft has not been saved."); return; }
+    const id = existing?.id ?? `wf-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    if (!existing) {
       const limit = capabilities.getLimit(null, "saved_workflows");
       if (limit !== null && saved.length >= limit) { setError(`Local workflow limit reached (${limit}). Delete one first.`); return; }
     }
-    if (existing) snapshotVersion(existing);
-    const now = new Date().toISOString();
-    await platform.workflows.save({ id, name: draftName.trim().slice(0, 100), description: draftDescription.trim().slice(0, 500), steps, source: "custom", createdAt: existing?.createdAt ?? now, updatedAt: now, version: 1 });
-    setSelectedId(id);
-    setEditing(false);
-    setError("");
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      if (existing) snapshotVersion(existing);
+      const now = new Date().toISOString();
+      await platform.workflows.save({ id, name: draftName.trim().slice(0, 100), description: draftDescription.trim().slice(0, 500), steps, source: "custom", createdAt: existing?.createdAt ?? now, updatedAt: now, version: 1 });
+      setSelectedId(id);
+      setEditing(false);
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save workflow.");
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
   const duplicate = async () => {
@@ -137,9 +152,9 @@ export function WorkflowsPage({ onNav }: { onNav: (route: string) => void }) {
         const imported = parseWorkflowExport(raw);
         const limit = capabilities.getLimit(null, "saved_workflows");
         if (limit !== null && saved.length >= limit) { setError(`Local workflow limit reached (${limit}). Delete one first.`); return; }
-        void platform.workflows.save(imported).then(() => { setSelectedId(imported.id); setEditing(false); setError(""); });
+        void platform.workflows.save(imported).then(() => { setSelectedId(imported.id); setEditing(false); setError(""); }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Could not import workflow."));
       } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not read the workflow file."); }
-    });
+    }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Could not read the workflow file."));
   };
 
   const rollback = async (record: WorkflowVersionRecord) => {
@@ -181,7 +196,7 @@ export function WorkflowsPage({ onNav }: { onNav: (route: string) => void }) {
             <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Workflows</h1>
           </div>
           <p className="mt-1 max-w-2xl text-[14px] leading-relaxed text-zinc-500">
-            Chain deterministic DevUtils operations. Workflows and configuration are saved locally; inputs and results are never persisted.
+            Chain deterministic DevUtils operations in your browser. Saved workflows and configuration may sync to your account when signed in; version snapshots and run history are stored in this browser. Avoid secrets in workflow names, labels and configuration.
           </p>
         </div>
         <PrivacyBadge local />
@@ -207,7 +222,7 @@ export function WorkflowsPage({ onNav }: { onNav: (route: string) => void }) {
           </Panel>
           <Panel className="p-3">
             <div className="flex items-center justify-between px-1">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-zinc-400">Saved locally</p>
+              <p className="text-[11px] font-bold uppercase tracking-wide text-zinc-400">Saved workflows</p>
               <span className="font-mono text-[10px] text-zinc-400">{saved.length}/{capabilities.getLimit(null, "saved_workflows") ?? "∞"}</span>
             </div>
             <div className="mt-2 space-y-1">
@@ -230,7 +245,7 @@ export function WorkflowsPage({ onNav }: { onNav: (route: string) => void }) {
                 {versions.map((record) => (
                   <div key={record.version} className="flex items-center gap-1">
                     <span className="flex-1 px-2 text-[11.5px] text-zinc-500">v{record.version} · {record.workflow.name}</span>
-                    <button type="button" onClick={() => { void rollback(record); }} className="rounded-md px-2 py-1 text-[11px] font-medium text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40">Restore</button>
+                    <button type="button" onClick={() => { void rollback(record).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Could not restore workflow.")); }} className="rounded-md px-2 py-1 text-[11px] font-medium text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40">Restore</button>
                   </div>
                 ))}
               </div>
@@ -251,7 +266,7 @@ export function WorkflowsPage({ onNav }: { onNav: (route: string) => void }) {
                 </div>
               ))}
             </div>
-            <p className="mt-2 px-1 text-[10px] text-zinc-400">Timestamps and durations only. Inputs and outputs are never recorded.</p>
+            <p className="mt-2 px-1 text-[10px] text-zinc-400">Run history is stored in this browser. Older entries may contain failure details; clear history if they contain sensitive data.</p>
           </Panel>
         )}
         </aside>
@@ -260,8 +275,8 @@ export function WorkflowsPage({ onNav }: { onNav: (route: string) => void }) {
           {editing ? (
             <div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <div><p className="mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-zinc-500">Name</p><TextInput value={draftName} onChange={(e) => setDraftName(e.target.value)} /></div>
-                <div><p className="mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-zinc-500">Description</p><TextInput value={draftDescription} onChange={(e) => setDraftDescription(e.target.value)} /></div>
+                <div><p className="mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-zinc-500">Name</p><TextInput aria-label="Workflow name" value={draftName} onChange={(e) => setDraftName(e.target.value)} /></div>
+                <div><p className="mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-zinc-500">Description</p><TextInput aria-label="Workflow description" value={draftDescription} onChange={(e) => setDraftDescription(e.target.value)} /></div>
               </div>
               <p className="mt-4 text-[12px] font-bold uppercase tracking-wide text-zinc-400">Steps ({draft.length}/{MAX_WORKFLOW_STEPS})</p>
               <div className="mt-2 space-y-2">
@@ -269,22 +284,22 @@ export function WorkflowsPage({ onNav }: { onNav: (route: string) => void }) {
                   <div key={step.id} className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-[11px] text-zinc-400">{index + 1}</span>
-                      <TextInput value={step.label} onChange={(e) => setDraft(draft.map((s2) => s2.id === step.id ? { ...s2, label: e.target.value } : s2))} placeholder="Step label" className="min-w-32 flex-1 py-1.5 text-[12.5px]" />
-                      <select value={step.operationId} onChange={(e) => setDraft(draft.map((s2) => s2.id === step.id ? { ...s2, operationId: e.target.value } : s2))} className="min-w-40 flex-1 rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-[12.5px] dark:border-zinc-700 dark:bg-zinc-900">
+                      <TextInput aria-label={`Step ${index + 1} label`} value={step.label} onChange={(e) => setDraft(draft.map((s2) => s2.id === step.id ? { ...s2, label: e.target.value } : s2))} placeholder="Step label" className="min-w-32 flex-1 py-1.5 text-[12.5px]" />
+                      <select aria-label={`Step ${index + 1} operation`} value={step.operationId} onChange={(e) => setDraft(draft.map((s2) => s2.id === step.id ? { ...s2, operationId: e.target.value } : s2))} className="min-w-40 flex-1 rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-[12.5px] dark:border-zinc-700 dark:bg-zinc-900">
                         {operations.list().map((op) => <option key={op.id} value={op.id}>{op.title}</option>)}
                       </select>
                       <button type="button" disabled={index === 0} onClick={() => { const next = draft.slice(); const [moved] = next.splice(index, 1); next.splice(index - 1, 0, moved); setDraft(next); }} className="rounded-md p-1.5 text-zinc-400 hover:text-zinc-700 disabled:opacity-30" aria-label="Move up"><ArrowUp size={13} /></button>
                       <button type="button" disabled={index === draft.length - 1} onClick={() => { const next = draft.slice(); const [moved] = next.splice(index, 1); next.splice(index + 1, 0, moved); setDraft(next); }} className="rounded-md p-1.5 text-zinc-400 hover:text-zinc-700 disabled:opacity-30" aria-label="Move down"><ArrowDown size={13} /></button>
                       <button type="button" onClick={() => setDraft(draft.filter((s2) => s2.id !== step.id))} className="rounded-md p-1.5 text-zinc-400 hover:text-red-500" aria-label="Remove step"><X size={13} /></button>
                     </div>
-                    <textarea value={step.configText} onChange={(e) => setDraft(draft.map((s2) => s2.id === step.id ? { ...s2, configText: e.target.value } : s2))} rows={2} placeholder='Optional config JSON, e.g. {"indent": 4}' className="mt-2 w-full rounded-lg border border-zinc-300 bg-white p-2 font-mono text-[11.5px] dark:border-zinc-700 dark:bg-zinc-900" />
+                    <textarea aria-label={`Step ${index + 1} configuration JSON`} value={step.configText} onChange={(e) => setDraft(draft.map((s2) => s2.id === step.id ? { ...s2, configText: e.target.value } : s2))} rows={2} placeholder='Optional config JSON, e.g. {"indent": 4}' className="mt-2 w-full rounded-lg border border-zinc-300 bg-white p-2 font-mono text-[11.5px] dark:border-zinc-700 dark:bg-zinc-900" />
                   </div>
                 ))}
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Btn disabled={draft.length >= MAX_WORKFLOW_STEPS} onClick={() => setDraft([...draft, { id: `s-${Date.now()}`, operationId: "json.format", label: "", configText: "" }])}><Plus size={14} /> Add step</Btn>
-                <Btn variant="primary" onClick={saveDraft}><Check size={14} /> Save workflow</Btn>
-                <Btn variant="ghost" onClick={() => { setEditing(false); setError(""); }}>Cancel</Btn>
+                <Btn variant="primary" disabled={saving} onClick={saveDraft}><Check size={14} /> {saving ? "Saving…" : "Save workflow"}</Btn>
+                <Btn variant="ghost" disabled={saving} onClick={() => { setEditing(false); setError(""); }}>Cancel</Btn>
               </div>
               {error && <div className="mt-3"><ErrorCallout title="Cannot save workflow" message={error} /></div>}
             </div>
@@ -297,14 +312,14 @@ export function WorkflowsPage({ onNav }: { onNav: (route: string) => void }) {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Btn onClick={startNew}><Plus size={14} /> New</Btn>
-                  <Btn onClick={duplicate}><Copy size={14} /> Duplicate</Btn>
+                  <Btn onClick={() => { void duplicate().catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Could not duplicate workflow.")); }}><Copy size={14} /> Duplicate</Btn>
                   <Btn onClick={startEdit}><Pencil size={14} /> Edit</Btn>
                   <Btn onClick={exportWorkflow}><Download size={14} /> Export</Btn>
                   <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-[13px] font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200" title="Import a workflow JSON file">
                     <Upload size={14} /> Import
                     <input type="file" accept=".json,application/json" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file) importWorkflow(file); e.target.value = ""; }} />
                   </label>
-                  <Btn onClick={saveLocally}><BookmarkPlus size={14} /> {saved.some((item) => item.id === selected.id) ? "Saved" : "Save locally"}</Btn>
+                  <Btn onClick={() => { void saveLocally().catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Could not save workflow.")); }}><BookmarkPlus size={14} /> {saved.some((item) => item.id === selected.id) ? "Saved" : "Save workflow"}</Btn>
                   <Btn variant="primary" onClick={execute} disabled={running || !input.trim()}><Play size={14} /> {running ? "Running…" : "Run workflow"}</Btn>
                 </div>
               </div>
